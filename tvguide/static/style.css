@@ -59,3 +59,9 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:2rem}
 @media print{.table-scroll{overflow:visible}.table-scroll table{min-width:0}}
 
 .channel-number{font-weight:bold}
+
+.radio-programmes .title-column{width:76%}
+
+.on-now .number-column{width:16%}.on-now .channel-column{width:32%}.on-now .current-column{width:52%}
+.current-title{font-weight:bold}
+.table-scroll .on-now{min-width:32rem}

@@ -71,6 +71,10 @@ The source.permission field records the actual grant or licence. Filling it in d
 
 A dataset contains source, channels and programmes.
 
+The Everyone TV adapters import TV channels. Sky also supplies radio.
+
+A channel can include service_type as tv or radio. It defaults to tv for existing feeds. TV and radio are shown separately. Sky imports use the official catalogue’s RA service-format flag for radio. Existing Sky entries are reconciled from the cached official catalogue without new requests.
+
 A source has id, name, credit, permission, public_display_allowed, optional permission_expires as an ISO timestamp with timezone, and optional synthetic for invented test data.
 
 Each channel has id, name and lineups. Each line-up has platform (freeview, sky, freesat or freely), region (one of the keys in tvguide/catalogue.py, or * for a national fallback), number as a numeric string, and optional subscription as a boolean.

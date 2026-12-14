@@ -3,6 +3,7 @@
 ## Contents
 
 - [Get started](#get-started)
+- [On now](#on-now)
 - [Now and next](#now-and-next)
 - [Find programmes](#find-programmes)
 - [Access information and descriptions](#access-information-and-descriptions)
@@ -15,7 +16,19 @@ Open https://tvguide.kieranl.me while connected to the home LAN or tailnet.
 
 Choose a platform and TV region. You can select several platforms to compare them. North East and Cumbria is the default for NE24.
 
-Choose a channel or leave Channel set to All channels.
+Set Service type to TV or Radio. TV is selected by default. Choose a channel or station, or leave the selection set to All channels or All stations.
+
+## On now
+
+1. Select On now.
+2. Choose your platforms, TV region and Service type.
+3. Select Show channels, or Show stations for radio.
+
+Every channel is shown on one page, grouped by provider, with its number and current programme. Channels without a current listing stay in the table. Provider links jump to each section when several platforms are selected. Select a channel name to open its programme guide.
+
+The On now link in the main navigation starts with all four platforms selected. The link beside the other guide views keeps your selected platforms. Radio stays separate from TV.
+
+Select Refresh On now to update the page.
 
 ## Now and next
 
@@ -23,7 +36,7 @@ Choose a channel or leave Channel set to All channels.
 2. Choose your platforms, region and channel.
 3. Select Show channels.
 
-The table has Number, Channel, On now and Next columns. Select a channel name to open its full guide. Open Details for a programme’s synopsis and access information.
+The TV table has Number, Channel, On now and Next columns. For radio, Channel is labelled Station and the button is Show stations. Radio is listed separately and keeps leading zeros in station numbers. Select a channel name to open its full guide. Open Details for a programme’s synopsis and access information.
 
 ## Find programmes
 
@@ -32,7 +45,7 @@ The table has Number, Channel, On now and Next columns. Select a channel name to
 3. Enter a title or description in Search titles and descriptions.
 4. Select Show programmes.
 
-Channels are in number order. Their headings include the channel number. Each channel’s programmes are in date and time order.
+Channels are in number order. Their headings include the channel number. Each channel’s programmes are in date and time order. A page contains up to ten complete channel schedules for the selected dates. Use Next channels or Previous channels to move through them.
 
 For a date range, choose Custom dates in When, open Custom dates and set From and To.
 
@@ -41,6 +54,8 @@ Audio-described films this week selects films with confirmed AD through Sunday. 
 ## Access information and descriptions
 
 Yes and No are explicit flags from the listing. Freeview, Freesat and Freely access details load in the background. The results show how many upcoming programmes have known AD status. The first full check takes time.
+
+TV access filters are hidden for radio.
 
 Unknown means the information is missing. Access filters exclude unknown programmes, so results can be incomplete. Selecting several services requires all of them.
 

@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS channels (
  source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
  id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(source_id,id)
 );
+CREATE TABLE IF NOT EXISTS channel_types (
+ source_id TEXT NOT NULL,channel_id TEXT NOT NULL,service_type TEXT NOT NULL CHECK(service_type IN ('tv','radio')),
+ PRIMARY KEY(source_id,channel_id),FOREIGN KEY(source_id,channel_id) REFERENCES channels(source_id,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS channel_type_imports (source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,imported TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS lineups (
  source_id TEXT NOT NULL, channel_id TEXT NOT NULL, platform TEXT NOT NULL,
  region TEXT NOT NULL, number TEXT NOT NULL, subscription INTEGER NOT NULL,
@@ -69,7 +74,11 @@ def database(path):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA journal_mode=WAL")
+    migrate_types=not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='channel_types'").fetchone()
     db.executescript(SCHEMA)
+    if migrate_types:
+        db.execute("INSERT OR IGNORE INTO channel_types SELECT c.source_id,c.id,CASE WHEN EXISTS (SELECT 1 FROM lineups l WHERE l.source_id=c.source_id AND l.channel_id=c.id AND l.platform='sky' AND LENGTH(l.number)=4 AND SUBSTR(l.number,1,1)='0') THEN 'radio' ELSE 'tv' END FROM channels c")
+        db.commit()
     if "checked" not in {row[1] for row in db.execute("PRAGMA table_info(programmes)")}:
         db.execute("ALTER TABLE programmes ADD COLUMN checked INTEGER")
         db.execute("UPDATE programmes SET checked=CAST(strftime('%s',(SELECT imported FROM sources WHERE id=programmes.source_id)) AS INTEGER) WHERE ad IS NOT NULL OR subtitles IS NOT NULL OR signed IS NOT NULL")
@@ -109,6 +118,7 @@ def replace_source(path, dataset, public=True, after_replace=None):
     if expiry and timestamp(expiry) <= datetime.now(timezone.utc).timestamp():
         raise ValueError("Source permission has expired")
     channels, lineups, programmes = [], [], []
+    channel_types=[]
     channel_ids, programme_ids, lineup_ids = set(), set(), set()
     for channel in dataset["channels"]:
         cid = text(channel["id"], 150)
@@ -116,6 +126,9 @@ def replace_source(path, dataset, public=True, after_replace=None):
             raise ValueError("Duplicate or missing channel ID")
         channel_ids.add(cid)
         channels.append((source_id, cid, text(channel["name"], 200)))
+        service_type=channel.get("service_type","tv")
+        if service_type not in {"tv","radio"}:raise ValueError("Invalid channel service type")
+        channel_types.append((source_id,cid,service_type))
         for item in channel.get("lineups", []):
             platform, region = item["platform"], item["region"]
             number = text(item["number"], 12)
@@ -153,6 +166,8 @@ def replace_source(path, dataset, public=True, after_replace=None):
              text(source["permission"]), int(source["public_display_allowed"]), expiry, imported,
              int(bool(source.get("synthetic", False)))))
         db.executemany("INSERT INTO channels VALUES (?,?,?)", channels)
+        db.executemany("INSERT INTO channel_types VALUES (?,?,?)",channel_types)
+        db.execute("INSERT INTO channel_type_imports VALUES (?,?)",(source_id,imported))
         db.executemany("INSERT INTO lineups VALUES (?,?,?,?,?,?)", lineups)
         db.executemany("INSERT INTO programmes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", programmes)
         if after_replace:after_replace(db)

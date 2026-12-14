@@ -10,6 +10,8 @@ from .sky import refresh_sky
 def run_once(db_path,cache_root):
     if os.getenv("GUIDE_PUBLIC","true").lower()!="false":
         raise ValueError("Personal worker requires private mode")
+    from .sky import sync_cached_sky_types
+    sync_cached_sky_types(db_path,cache_root)
     from .descriptions import refresh_descriptions
     refresh_descriptions(db_path)
     now=int(time.time())

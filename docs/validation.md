@@ -2,20 +2,21 @@
 
 ## Local revision
 
-- 100 Python tests pass.
-- A 325-broadcast test completes through successive worker runs, beyond the old daily cutoff.
-- Queue tests cover restart recovery, platform and region fairness, verified repeat broadcasts, changed identities, atomic schedule replacement, migration from the old cap pause, missing flags and near-air rechecks.
-- HTTP tests cover shared two-second pacing, shared provider backoff, legacy backoff migration, network failures, ETag revalidation, provider cache lifetimes and no-store responses.
-- Existing matching, privacy, expiry, search, table and filter tests remain in the suite.
+- 121 Python tests pass.
+- Programme pages contain up to ten complete channel schedules. Tests cover more than fifty programmes on one channel, page boundaries, selected-channel schedules and filters across pages.
+- TV excludes radio by default. Tests cover the separate radio guide and Now and next, leading zeros in station numbers, radio labels, hidden TV access controls and invalid service types.
+- Sky imports use the official radio service flag. Existing entries are reconciled from the cached catalogue, including the non-standard audio service on channel 996, without HTTP requests.
+- On now tests cover all four providers, more than fifty channels, channels without listings, actual current broadcasts, provider-specific numbers, radio, filter isolation and private-source exclusion.
+- Existing metadata fetching, pacing, backoff, privacy, search and description tests still pass.
 
-The real-cache migration check queued all upcoming broadcasts from 67,608 stored programmes across Freeview, Freesat and Freely, using a separate local database without upstream requests.
+The cached Sky guide showed TV channels 101 to 110 on the first programme page and continued at 111 on the next. Radio started at 0101 in its own view. These checks passed at 1280 and 320 pixels.
 
-Three paced live programme requests also passed through the new queue into a separate local database: Freeview and Freesat returned explicit AD=true, and a non-film Freely listing returned explicit AD=false. All three supplied subtitles and signing flags. This checks the fetch-and-save path, not full-guide coverage.
+Both guide views also passed the existing headless Chrome checks at 1280 and 320 pixels, plus 420 pixels in dark mode. The tested pages had no axe WCAG A/AA violations or page-wide horizontal overflow. Radio pages passed the same axe checks at 1280 and 320 pixels. Table headers, keyboard scrolling, filter-result focus, no-JavaScript filters and offline styles passed.
 
-Both views passed headless Chrome checks at 1280 and 320 pixels, plus 420 pixels in dark mode. The tested views had no axe WCAG A/AA violations or page-wide horizontal overflow. Native table headers, channel numbers, keyboard table scrolling, filter-result focus, no-JavaScript filtering and offline styles passed.
+The On now page also passed desktop and mobile checks at 1280, 320 and 420 pixels, including dark mode, native table headers, mobile keyboard scrolling, radio separation and no-JavaScript operation. All four providers were present, with every channel shown on one page and no axe WCAG A/AA violations in the tested views.
+
+The separate preview database contains real cached listings. No upstream requests were needed for these checks.
 
 ## Limits
 
-A successful programme lookup can still omit access flags. Missing fields remain Unknown and are retried later. The first full pass needs time to work through the queue.
-
-The new Linux image, deployed worker and manual screen-reader operation have not been tested.
+Manual screen-reader operation has not been tested.

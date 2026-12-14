@@ -11,6 +11,7 @@
     {
       "id": "provider-service-id",
       "name": "Channel name from provider",
+      "service_type": "tv",
       "lineups": [
         {
           "platform": "freeview",
