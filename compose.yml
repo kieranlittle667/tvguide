@@ -7,7 +7,7 @@ x-common: &common
   user: "10001:10001"
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
-  tmpfs: [/tmp:size=32m,mode=1777]
+  tmpfs: ["/tmp:size=32m,mode=1777"]
   volumes:
     - guide-data:/data
     - ./config:/config:ro
