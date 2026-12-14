@@ -1,0 +1,48 @@
+name: tvguide
+x-common: &common
+  image: local/tvguide:0.1.0
+  build: .
+  restart: unless-stopped
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp:size=32m,mode=1777]
+  volumes:
+    - guide-data:/data
+    - ./config:/config:ro
+  environment:
+    GUIDE_DATABASE: /data/guide.sqlite
+    GUIDE_FEEDS: /config/feeds.json
+    GUIDE_PUBLIC: "${GUIDE_PUBLIC:-false}"
+    GUIDE_PERSONAL: "${GUIDE_PERSONAL:-true}"
+    GUIDE_PERSONAL_CACHE: /data/personal-cache
+    GUIDE_HOSTS: "tvguide.kieranl.me,localhost,127.0.0.1"
+    TZ: Europe/London
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+services:
+  web:
+    <<: *common
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+    expose: ["8080"]
+    networks:
+      proxy:
+        aliases: [tvguide-web]
+  refresh:
+    <<: *common
+    command: [python, -m, tvguide, worker]
+    healthcheck: {disable: true}
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 32
+    networks: [outbound]
+volumes:
+  guide-data:
+networks:
+  proxy:
+    external: true
+  outbound:

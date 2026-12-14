@@ -1,0 +1,192 @@
+import os
+from collections import OrderedDict
+from datetime import datetime, date, time, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+from flask import Flask, render_template, request, abort, Response, jsonify, send_from_directory
+from .catalogue import PLATFORMS, REGIONS
+from .store import database
+
+LONDON = ZoneInfo("Europe/London")
+PAGE_SIZE = 50
+
+def create_app(test_config=None):
+    app = Flask(__name__)
+    app.config.update(DATABASE=os.getenv("GUIDE_DATABASE", "data/guide.sqlite"),
+        PUBLIC=os.getenv("GUIDE_PUBLIC", "true").lower() == "true", PERSONAL=os.getenv("GUIDE_PERSONAL","false").lower()=="true", NOW=None,
+        MAX_CONTENT_LENGTH=16384, TRUSTED_HOSTS=os.getenv("GUIDE_HOSTS", "localhost,127.0.0.1,tvguide.kieranl.me").split(","))
+    if test_config:
+        app.config.update(test_config)
+
+    def now():
+        return app.config["NOW"] or datetime.now(timezone.utc)
+
+    def active_sources(db):
+        rows = db.execute("SELECT * FROM sources ORDER BY name").fetchall()
+        return [dict(row) for row in rows if
+            (not app.config["PUBLIC"] or row["public_allowed"]) and
+            (not row["expires"] or datetime.fromisoformat(row["expires"].replace("Z","+00:00")) > now())]
+
+    @app.after_request
+    def headers(response):
+        response.headers.update({
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+            "Cache-Control": "no-store" if not request.path.startswith("/static/") else "public, max-age=3600",
+        })
+        return response
+
+    @app.template_filter("uktime")
+    def uktime(value, fmt="%H:%M"):
+        return datetime.fromtimestamp(value, LONDON).strftime(fmt)
+
+    @app.template_filter("iso")
+    def iso(value):
+        return datetime.fromtimestamp(value, timezone.utc).isoformat()
+
+    @app.template_filter("importtime")
+    def importtime(value):
+        return datetime.fromisoformat(value).astimezone(LONDON).strftime("%d %B %Y at %H:%M %Z")
+
+    @app.get("/healthz")
+    def health():
+        with database(app.config["DATABASE"]) as db:
+            db.execute("SELECT 1").fetchone()
+        return jsonify(status="ok")
+
+    @app.get("/sources")
+    def sources():
+        with database(app.config["DATABASE"]) as db:
+            items = active_sources(db)
+        return render_template("sources.html", sources=items)
+
+    @app.get("/offline")
+    def offline():
+        return render_template("offline.html")
+
+    @app.get("/sw.js")
+    def service_worker():
+        return send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
+
+    @app.get("/")
+    def guide():
+        error = None
+        args = request.args
+        platforms = list(dict.fromkeys(args.getlist("platform"))) or ["freeview"]
+        region = args.get("region", "north-east")
+        period = args.get("range", "today")
+        kind = args.get("kind", "")
+        q = args.get("q", "").strip()
+        flags = {name: args.get(name) == "1" for name in ("ad","subtitles","signed")}
+        if args.get("preset") == "described-films":
+            kind, flags["ad"], period = "film", True, "week"
+        current = now().astimezone(LONDON)
+        today = current.date()
+        start_date = args.get("from", today.isoformat())
+        end_date = args.get("to", (today+timedelta(days=6)).isoformat())
+        try:
+            if any(p not in PLATFORMS for p in platforms) or region not in REGIONS:
+                raise ValueError("Choose a listed platform and region.")
+            if kind not in ("","film","series","sport","news","other") or len(q)>160:
+                raise ValueError("Choose a listed programme type and a search of at most 160 characters.")
+            page = int(args.get("page", "1"))
+            if page<1 or page>10000:
+                raise ValueError("Invalid results page.")
+            if period == "today":
+                begin, end = today, today+timedelta(days=1)
+            elif period == "tomorrow":
+                begin, end = today+timedelta(days=1), today+timedelta(days=2)
+            elif period == "week":
+                begin, end = today, today+timedelta(days=7-today.weekday())
+            elif period == "seven":
+                begin, end = today, today+timedelta(days=7)
+            elif period == "available":
+                begin, end = today, today+timedelta(days=366)
+            elif period == "custom":
+                begin, last = date.fromisoformat(start_date), date.fromisoformat(end_date)
+                end = last+timedelta(days=1)
+                if last<begin or (last-begin).days>365:
+                    raise ValueError("Choose an end date on or after the start, within one year.")
+            else:
+                raise ValueError("Choose a listed date range.")
+        except (ValueError, OverflowError):
+            error = "Check your filters. Choose listed options and valid dates, with the end on or after the start (up to one year)."
+            platforms, region, period, page = ["freeview"], "north-east", "today", 1
+            kind, q, flags = "", "", dict.fromkeys(flags, False)
+            begin, end = today, today+timedelta(days=1)
+        lower = int(datetime.combine(begin,time.min,LONDON).timestamp())
+        upper = int(datetime.combine(end,time.min,LONDON).timestamp())
+        # Upcoming and currently airing broadcasts only, unless historical dates were explicitly requested.
+        if period != "custom":
+            lower = max(lower, int(now().timestamp()))
+        with database(app.config["DATABASE"]) as db:
+            if not app.config["PUBLIC"] and app.config["PERSONAL"] and not error and request.headers.get("Sec-Fetch-Site")!="cross-site":
+                with db:
+                    for platform in platforms:
+                        db.execute("INSERT INTO guide_requests(platform,region,requested) VALUES (?,?,?) ON CONFLICT(platform,region) DO UPDATE SET requested=excluded.requested",
+                            (platform,region,int(now().timestamp())))
+            requests=[dict(row) for row in db.execute("SELECT platform,status FROM guide_requests WHERE region=?",(region,))]
+            source_items = active_sources(db)
+            source_ids = [s["id"] for s in source_items]
+            valid_sources = ",".join("?" for _ in source_ids) or "NULL"
+            chosen = ",".join("?" for _ in platforms)
+            # A specific regional mapping replaces a national fallback for the same service/platform.
+            match = f"""l.platform IN ({chosen}) AND
+                (l.region=? OR (l.region='*' AND NOT EXISTS (
+                    SELECT 1 FROM lineups r WHERE r.source_id=l.source_id
+                    AND r.channel_id=l.channel_id AND r.platform=l.platform AND r.region=?)))
+                AND p.source_id IN ({valid_sources})"""
+            params = [*platforms,region,region,*source_ids]
+            base = """ FROM programmes p JOIN channels c ON c.source_id=p.source_id AND c.id=p.channel_id
+                JOIN lineups l ON l.source_id=p.source_id AND l.channel_id=p.channel_id WHERE """+match
+            coverage = db.execute("SELECT l.platform,MIN(p.start) first,MAX(p.stop) last,COUNT(DISTINCT p.channel_id) channels,COUNT(DISTINCT p.id) airings,COUNT(DISTINCT CASE WHEN p.ad IS NOT NULL THEN p.id END) access_known"+base+" GROUP BY l.platform", params).fetchall()
+            conditions = ["p.stop>?", "p.start<?"]
+            filters = [lower,upper]
+            if kind:
+                conditions.append("p.kind=?")
+                filters.append(kind)
+            for name,value in flags.items():
+                if value:
+                    conditions.append("p."+name+"=1")
+            if q:
+                conditions.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
+                term = "%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
+                filters.extend([term,term])
+            condition = " AND "+" AND ".join(conditions)
+            group = " GROUP BY p.source_id,p.id "
+            # One airing, with every matching platform's channel number attached, rather than duplicate results.
+            total = db.execute("SELECT COUNT(*) FROM (SELECT p.id"+base+condition+group+")",[*params,*filters]).fetchone()[0]
+            if page > max(1, (total+PAGE_SIZE-1)//PAGE_SIZE):
+                abort(404)
+            rows = db.execute("""SELECT p.*,c.name channel_name,
+                json_group_array(json_object('platform',l.platform,'number',l.number,'subscription',l.subscription)) mappings"""
+                +base+condition+group+" ORDER BY p.start,c.name,p.id LIMIT ? OFFSET ?",
+                [*params,*filters,PAGE_SIZE,(page-1)*PAGE_SIZE]).fetchall()
+        import json
+        groups = OrderedDict()
+        for row in rows:
+            item = dict(row)
+            import hashlib
+            item["dom_id"] = hashlib.sha256((row["source_id"]+"|"+row["id"]).encode()).hexdigest()[:20]
+            item["mappings"] = sorted(json.loads(item["mappings"]),key=lambda m:(m["platform"],int(m["number"])))
+            item["is_now"] = row["start"]<=now().timestamp()<row["stop"]
+            day = datetime.fromtimestamp(row["start"],LONDON).strftime("%A %d %B %Y")
+            groups.setdefault(day,[]).append(item)
+        def page_url(number):
+            values = args.to_dict(flat=False)
+            values["page"] = [str(number)]
+            values["platform"] = platforms
+            values.update({"region":[region],"range":[period],"kind":[kind]})
+            values.pop("preset",None)
+            for k,v in flags.items():
+                values[k] = ["1"] if v else []
+            return "/?"+urlencode([(k,v) for k,items in values.items() for v in items])+"#results"
+        return render_template("guide.html", platforms=PLATFORMS, selected=platforms, regions=REGIONS,
+            region=region, period=period, kind=kind, q=q, flags=flags, start_date=start_date,end_date=end_date,
+            groups=groups,total=total,page=page,pages=(total+PAGE_SIZE-1)//PAGE_SIZE,previous=page_url(page-1),
+            next_url=page_url(page+1),coverage=coverage,sources=source_items,
+            synthetic=any(s["synthetic"] for s in source_items),error=error,requests=requests,personal=app.config["PERSONAL"] and not app.config["PUBLIC"]),400 if error else 200
+
+    return app

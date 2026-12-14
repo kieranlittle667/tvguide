@@ -1,0 +1,24 @@
+{
+  "source": {
+    "id": "your-authorised-provider",
+    "name": "Provider name",
+    "credit": "Attribution agreed with provider",
+    "permission": "Record the licence or written permission and its scope here.",
+    "public_display_allowed": false,
+    "permission_expires": "2027-01-01T00:00:00Z"
+  },
+  "channels": [
+    {
+      "id": "provider-service-id",
+      "name": "Channel name from provider",
+      "lineups": [
+        {
+          "platform": "freeview",
+          "region": "north-east",
+          "number": "1",
+          "subscription": false
+        }
+      ]
+    }
+  ]
+}

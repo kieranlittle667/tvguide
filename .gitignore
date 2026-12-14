@@ -1,0 +1,9 @@
+work/
+data/
+__pycache__/
+*.pyc
+*.sqlite*
+*.feed-state.json
+.env
+config/catalogue.json
+config/feeds.local.json

@@ -1,0 +1,18 @@
+Not sent.
+
+To: business-development@everyonetv.co.uk
+Destination source: https://www.everyonetv.co.uk/partner
+Subject: Permission to use listings in a small accessible TV guide
+
+Hello,
+
+I'm building a small, free TV guide focused on finding programmes with audio description, subtitles and sign language. I'd like to use official Freeview, Freesat and Freely schedules, regional channel numbers and access-service flags.
+
+The proposed address is tvguide.kieranl.me. The code would be public on GitHub. The guide would have no adverts or analytics. I'd prefer to make it publicly available, but a private guide for my own use would also be useful if that's the permitted option.
+
+Do you offer a free feed or permission arrangement suitable for this? I'd need to know the available schedule horizon, regional coverage, attribution, caching/retention rules and request limits. I can fetch centrally, cache responses and respect your preferred refresh intervals.
+
+I haven't republished your listings. If another team handles this, could you point me to them?
+
+Thanks,
+Kieran

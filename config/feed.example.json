@@ -1,0 +1,15 @@
+{
+  "feeds": [
+    {
+      "id": "your-authorised-provider",
+      "url": "https://provider.example/your-permitted-feed.xml.gz",
+      "format": "xmltv",
+      "allowed_hosts": [
+        "provider.example"
+      ],
+      "minimum_refresh_seconds": 21600,
+      "catalogue": "catalogue.json",
+      "bearer_token_env": "EPG_TOKEN"
+    }
+  ]
+}

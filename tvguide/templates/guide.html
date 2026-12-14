@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{% if total %}{{ total }} programmes · {% endif %}TV guide{% endblock %}
+{% block content %}
+<div class="intro"><p class="eyebrow">Find something worth watching</p><h1>What’s on TV?</h1><p>Choose your platform and region, then find programmes with the access services you need.</p></div>
+{% if synthetic %}<aside class="notice demo" aria-label="Demonstration data"><strong>Demonstration only.</strong> These programmes, channels and channel numbers are fictional test data, not live TV listings.</aside>{% endif %}
+{% if error %}<div class="notice error" role="alert"><h2>Check your filters</h2><p>{{ error }}</p></div>{% endif %}
+<div class="layout">
+<form class="filters" method="get" action="/#results" aria-label="Programme filters">
+<h2>Your guide</h2>
+<fieldset><legend>Platforms</legend>{% for value,label in platforms.items() %}<label class="check"><input type="checkbox" name="platform" value="{{ value }}" {% if value in selected %}checked{% endif %}> {{ label }}</label>{% endfor %}<p class="hint">Choose one or compare several. Sky includes subscription channels.</p></fieldset>
+<label for="region">TV region</label><select id="region" name="region" aria-describedby="region-help">{% for country, choices in regions.items()|groupby('1.0') %}<optgroup label="{{ country }}">{% for value, details in choices %}<option value="{{ value }}" {% if value==region %}selected{% endif %}>{{ details[1] }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+<p id="region-help" class="hint">NE24 defaults to North East and Cumbria. Choose your actual regional service if reception crosses a boundary. Availability depends on the connected line-up.</p>
+<label for="range">When</label><select id="range" name="range">{% for value,label in [('today','Today, from now'),('tomorrow','Tomorrow'),('week','The rest of this week'),('seven','The next seven days'),('available','All available upcoming listings'),('custom','Choose dates below')] %}<option value="{{ value }}" {% if value==period %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<details {% if period=='custom' %}open{% endif %}><summary>Choose a date range</summary><p class="hint">Select “Choose dates below” in When to use these dates.</p><label for="from">From</label><input type="date" id="from" name="from" value="{{ start_date }}"><label for="to">To, inclusive</label><input type="date" id="to" name="to" value="{{ end_date }}"></details>
+<label for="kind">Programme type</label><select id="kind" name="kind">{% for value,label in [('', 'All programmes'),('film','Films'),('series','Series'),('sport','Sport'),('news','News'),('other','Other programmes')] %}<option value="{{ value }}" {% if value==kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<fieldset><legend>Access services</legend>{% for value,label in [('ad','Audio description'),('subtitles','Subtitles'),('signed','Sign language')] %}<label class="check"><input type="checkbox" name="{{ value }}" value="1" {% if flags[value] %}checked{% endif %}> {{ label }}</label>{% endfor %}<p class="hint">Selected services must all be confirmed in the listings. Missing information does not mean a service is unavailable.</p></fieldset>
+<label for="q">Search titles and descriptions</label><input type="search" id="q" name="q" value="{{ q }}" maxlength="160" placeholder="Programme, film or keyword">
+<button type="submit">Show programmes</button>
+<button type="submit" name="preset" value="described-films" class="secondary">Audio-described films this week</button>
+<a class="reset" href="/">Reset filters</a>
+</form>
+<section class="results" aria-labelledby="results">
+<h2 id="results" tabindex="-1">{{ total }} {{ 'programme' if total==1 else 'programmes' }} found</h2>
+{% if personal %}<p class="notice">Private personal-use guide. Sky supplies access-service flags with its schedule. Freeview, Freesat and Freely film details are collected gradually; other programmes may have no flags yet. Filtered results are incomplete until those details are known.</p>{% if requests %}<details><summary>Regional import status</summary><ul>{% for item in requests %}{% if item.platform in selected %}<li>{{ platforms[item.platform] }}: {{ item.status }}</li>{% endif %}{% endfor %}</ul></details>{% endif %}{% endif %}
+<p class="context">{{ regions[region][1] }} · {% for value in selected %}{{ platforms[value] }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% if coverage %}<details class="coverage"><summary>Available dates and data freshness</summary><ul>{% for item in coverage %}<li>{{ platforms[item.platform] }}: {{ item.first|uktime('%d %B %Y') }} to {{ item.last|uktime('%d %B %Y, %H:%M') }}. {{ item.channels }} channels with listings. Audio-description status is known for {{ item.access_known }} of {{ item.airings }} broadcasts.</li>{% endfor %}</ul><p>These are the earliest and latest supplied broadcasts, not a guarantee of complete listings between them.</p><ul>{% for source in sources %}<li>{{ source.name }}: imported {{ source.imported|importtime }}.</li>{% endfor %}</ul></details>{% endif %}
+{% if not total %}<div class="empty"><h3>{% if not coverage %}No listings are connected for this selection{% else %}No programmes match these filters{% endif %}</h3><p>{% if not coverage %}{% if personal %}The selected regional guide is queued for import. It can take a few minutes to load; apply the filters again to check. No schedules or channel numbers have been guessed.{% else %}A permitted listings feed and its regional channel numbers need to be connected before this guide can show live programmes. No schedules or channel numbers have been guessed.{% endif %}{% else %}Try a longer date range, a different platform or fewer filters. Programmes with unknown access-service information are excluded when that service is selected.{% endif %}</p><a href="/sources">About the listings</a></div>{% endif %}
+{% for day,items in groups.items() %}<section class="day" aria-labelledby="day-{{ loop.index }}"><h3 id="day-{{ loop.index }}">{{ day }}</h3><ol class="programme-list">{% for item in items %}
+<li><article class="programme" aria-labelledby="programme-{{ item.dom_id }}">
+<div class="programme-time"><time datetime="{{ item.start|iso }}">{{ item.start|uktime }}</time><span>to <time datetime="{{ item.stop|iso }}">{{ item.stop|uktime('%H:%M, %a %d %b') }}</time></span>{% if item.is_now %}<span class="now">On now</span>{% endif %}</div>
+<div class="programme-body"><p class="channel">{{ item.channel_name }}{% if item.kind=='film' %} · Film{% endif %}</p><h4 id="programme-{{ item.dom_id }}">{{ item.title }}</h4>
+{% if item.subtitle %}<p>{{ item.subtitle }}</p>{% endif %}
+<ul class="numbers" aria-label="Channel numbers">{% for mapping in item.mappings %}<li>{{ platforms[mapping.platform] }} {{ mapping.number }}{% if mapping.subscription %} (subscription){% endif %}</li>{% endfor %}</ul>
+<ul class="badges" aria-label="Confirmed access services">{% if item.ad==1 %}<li>Audio description</li>{% endif %}{% if item.subtitles==1 %}<li>Subtitles</li>{% endif %}{% if item.signed==1 %}<li>Sign language</li>{% endif %}{% if item.ad!=1 and item.subtitles!=1 and item.signed!=1 %}<li class="unconfirmed">No access services confirmed in this listing</li>{% endif %}</ul>
+<details><summary>Programme details<span class="sr-only"> for {{ item.title }}</span></summary><p>{{ item.description or 'No description supplied.' }}</p><dl>{% for field,label in [('ad','Audio description'),('subtitles','Subtitles'),('signed','Sign language')] %}<dt>{{ label }}</dt><dd>{{ 'Yes' if item[field]==1 else 'No' if item[field]==0 else 'Not supplied' }}</dd>{% endfor %}</dl></details>
+</div></article></li>
+{% endfor %}</ol></section>{% endfor %}
+{% if pages>1 %}<nav class="pagination" aria-label="Results pages">{% if page>1 %}<a rel="prev" href="{{ previous }}">Previous programmes</a>{% endif %}<p>Page {{ page }} of {{ pages }}</p>{% if page<pages %}<a rel="next" href="{{ next_url }}">Next programmes</a>{% endif %}</nav>{% endif %}
+</section></div>
+{% endblock %}
