@@ -32,6 +32,30 @@ class ViewTests(unittest.TestCase):
         r=self.app.test_client().get(url)
         self.assertEqual(r.status_code,200)
         return r.get_data(as_text=True),self.contexts[-1]
+    def test_coverage_counts_reused_ids_separately_for_each_source(self):
+        other=copy.deepcopy(self.data)
+        other["source"]["id"]="second"
+        for item in other["programmes"]:
+            item["ad"]=None
+        replace_source(self.path,other)
+        _,context=self.get("/?platform=freeview&platform=sky")
+        self.assertEqual(len(context["coverage"]),2)
+        for row in context["coverage"]:
+            self.assertEqual(row["channels"],6)
+            self.assertEqual(row["airings"],84)
+            self.assertEqual(row["access_known"],28)
+            self.assertEqual(row["upcoming"],84)
+            self.assertEqual(row["upcoming_known"],28)
+    def test_imported_long_channel_id_can_be_selected(self):
+        channel=self.data["channels"][0]
+        for item in self.data["programmes"]:
+            if item["channel"]==channel["id"]:
+                item["channel"]="c"*150
+        channel["id"]="c"*150
+        replace_source(self.path,self.data)
+        _,context=self.get("/?view=on-now&platform=freeview")
+        _,filtered=self.get(context["channel_guide_url"](context["channel_options"][0]["value"]))
+        self.assertEqual(list(filtered["groups"]),[("demonstration",channel["id"])])
     def test_channel_order_then_date_order(self):
         _,context=self.get("/?range=available")
         rows=[p for group in context["groups"].values() for p in group]
