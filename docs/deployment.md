@@ -40,7 +40,7 @@ docker compose ps
 docker compose logs --tail=50 web refresh
 ```
 
-Open the private guide, select the platforms and region, then apply the filters. That queues a regional import. The worker checks every five minutes. A new region may take several minutes; request limits can delay it longer. Existing listings remain available during refresh.
+Open the private guide, select the platforms and region, then apply the filters. That queues a regional import. The worker checks for new selections every thirty seconds when idle. Programme details load in paced batches while work is pending. A first full pass takes hours and may take more than a day. Existing listings remain available during refresh. Run one refresh worker for this cache volume; it shares request pacing across the three Everyone TV platforms.
 
 ## Updates and rollback
 

@@ -28,7 +28,8 @@ def network_for(platform,region,cache):
     result=locations.get("/postcodes/"+urllib.parse.quote(OUTCODES[region],safe="")+"/autocomplete",{"limit":1},2592000)
     if not result.get("result"):raise ValueError("No reference postcode supplied for region")
     postcode=result["result"][0]
-    provider=PersonalClient(root/"network-lookup-cache",100,"https://www."+platform+".co.uk",require_status=False)
+    provider=PersonalClient(root/"network-lookup-cache",100,"https://www."+platform+".co.uk",require_status=False,
+        minimum_interval=2,pace_path=root/"everyone-tv-state.json")
     response=provider.get("/api/get-network-id",{"postcode":postcode},2592000)
     network=response.get("data",{}).get("network_id")
     if not network:raise ValueError("Official provider did not resolve the regional reference")

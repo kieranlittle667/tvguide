@@ -36,16 +36,19 @@ def main():
         import time
         from .feeds import refresh
         while True:
+            pending=False
             try:
                 if os.getenv("GUIDE_PERSONAL","false").lower()=="true":
                     from .worker import run_once
-                    print(json.dumps(run_once(os.getenv("GUIDE_DATABASE","data/guide.sqlite"),os.getenv("GUIDE_PERSONAL_CACHE","data/personal-cache"))),flush=True)
+                    result=run_once(os.getenv("GUIDE_DATABASE","data/guide.sqlite"),os.getenv("GUIDE_PERSONAL_CACHE","data/personal-cache"))
+                    pending=any(r.get("metadata_pending") and not r.get("paused_until") for r in result)
+                    if result:print(json.dumps(result),flush=True)
                 print(json.dumps(refresh(os.getenv("GUIDE_FEEDS","config/feeds.json"),
                     os.getenv("GUIDE_DATABASE","data/guide.sqlite"),public)),flush=True)
             except Exception as error:
                 # Avoid emitting token-bearing URLs or programme payloads into logs.
                 print("Feed refresh failed ("+type(error).__name__+"); previous listings retained.",flush=True)
-            time.sleep(300)
+            time.sleep(1 if pending else 30)
 
 if __name__=="__main__":
     main()

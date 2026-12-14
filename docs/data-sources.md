@@ -15,11 +15,17 @@ Freeview, Freesat and Freely supply up to seven days in the tested guide. Sky is
 
 Everyone TV's bulk schedules omit access flags. The adapter checks individual programme details for every programme type, matching the programme, service and broadcast locator or start time before reading explicit TV audio-description, subtitles and signing booleans. Programmes you view or search for are prioritised, including relevant unknown broadcasts hidden by an access filter. Past broadcasts are not queued for new lookups. It never copies a flag between platforms. Missing details stay unknown and are excluded by accessibility filters. Sky supplies flags with its bulk schedules. Everyone TV film and sport categories are recognised from the official frontend's genre identifiers. Other genre identifiers are kept as other rather than guessing a category.
 
-Requests are spaced at least 1.1 seconds apart. Schedules are cached for twelve hours, catalogues and details for twenty-four. Each Everyone TV platform has a shared 300-request daily cap across regions; Sky has 400. The worker makes up to thirty programme-detail lookups per regional pass, subject to those caps. Cache hits do not spend upstream requests. An empty or missing result is not looked up again on every pass. It only refreshes regions selected within the last fourteen days. HTTP errors pause fetching for at least an hour; Retry-After may extend that. A date change resets the daily counter without clearing provider backoff. Missing future Sky dates and missing programme details are cached rather than repeatedly requested. Known flags for an unchanged broadcast are retained if a refresh is deferred. Repeated showings can share a response only when their individual broadcast identities match. A refreshed missing flag becomes unknown. Access timestamps record the original fetch, including when a cached response is used.
+Freeview, Freesat and Freely share one request stream, with at least two seconds between request starts. Requests are sequential across platforms and regions. There is no daily cutoff for these access checks. Sky keeps its existing 400-request daily cap; that is an app setting, not a published provider quota.
 
-These limits are not enough to check every broadcast across a full week. All programme types are supported, but this is not complete access-service coverage. A permitted bulk source would be needed to guarantee that.
+Schedule imports and programme-detail checks run separately. Schedules are cached for twelve hours and channel lists for twenty-four. The persistent detail queue covers every upcoming broadcast in selected regions, regardless of programme type. Each batch handles up to thirty lookups or sixty-five seconds of work, then saves progress. Platforms and regions take turns. Unchecked broadcasts come first, with viewed programmes prioritised within that group.
 
-The initial local research/import used a larger one-off limit. That does not reset the saved daily counters or bypass the Freely backoff.
+An unchanged broadcast keeps its known flags. It is checked again within six hours of transmission if its last check was earlier. Changes to title, episode label, time, duration or broadcast locator invalidate the old match. A response can fill other showings only when their programme, service and broadcast identities match. Access timestamps record when the response was fetched or revalidated.
+
+Detail responses have a six-hour cache. Longer provider cache lifetimes are honoured, and ETag or Last-Modified validators are used when supplied. A no-store response is not written to the response cache. Missing responses and absent flags are retried after six hours, then twelve and twenty-four hours. They are not retried on every worker pass. Expired response cache files are removed after fourteen days.
+
+HTTP errors and network failures pause all three Everyone TV adapters. Retry-After is honoured, with a minimum one-hour pause that increases on repeated failures, up to twenty-four hours. Restarts and date changes preserve provider backoff. Old per-platform backoff is carried into the shared request state during upgrade. Cached data remains usable while fetching is paused.
+
+The first full pass takes hours and may take more than a day, depending on the number of regions, cached responses and repeat broadcasts. New listings join the queue on later schedule imports. A source can omit access flags even after a successful lookup; those fields stay Unknown. The guide shows how many upcoming programmes have known AD status.
 
 North East network references use Blyth's published library postcode, not a home address. Other regions resolve a representative postcode through [Postcodes.io](https://api.postcodes.io/docs/overview/) and the platform's own network lookup. [Postcode data licensing](https://api.postcodes.io/docs/licences/) applies separately. These are regional references, not predictions of reception at every address.
 
@@ -34,8 +40,6 @@ The fallback is stored separately from the original programme. Own-source descri
 The worker queues a Sky guide for a region when an Everyone TV platform is requested. It reuses cached Sky data and stays within the existing Sky request cap. There are no extra per-programme requests for these descriptions.
 
 Matching runs locally even when upstream requests are paused. Unchanged source snapshots are skipped, and only one region's matching index is held in memory.
-
-The 300- and 400-request caps are app defaults, not published provider quotas.
 
 ## Optional licensed feeds
 

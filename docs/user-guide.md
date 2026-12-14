@@ -40,13 +40,15 @@ Audio-described films this week selects films with confirmed AD through Sunday. 
 
 ## Access information and descriptions
 
-Yes and No are explicit flags from the listing. Unknown means the information is missing. Access filters exclude unknown programmes, so results can be incomplete. Selecting several services requires all of them.
+Yes and No are explicit flags from the listing. Freeview, Freesat and Freely access details load in the background. The results show how many upcoming programmes have known AD status. The first full check takes time.
+
+Unknown means the information is missing. Access filters exclude unknown programmes, so results can be incomplete. Selecting several services requires all of them.
 
 Missing descriptions can use a matching Sky listing. Details labels these as Synopsis: Sky. The match must have the same region, channel, title and broadcast times. Conflicting descriptions and known episode mismatches are skipped.
 
 Audio-description, subtitle and signing flags are not copied from Sky to another platform.
 
-Listing dates and access details shows the available dates and coverage. Refresh status shows the next scheduled check.
+Listing dates and access details shows the available dates and coverage. Schedule refresh shows the next scheduled check.
 
 ## Keyboard and screen readers
 

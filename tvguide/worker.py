@@ -15,7 +15,7 @@ def run_once(db_path,cache_root):
     now=int(time.time())
     with database(db_path) as db:
         jobs=[dict(row) for row in db.execute(
-            "SELECT * FROM guide_requests WHERE requested>? AND next_attempt<=? ORDER BY updated,requested DESC LIMIT 8",
+            "SELECT * FROM guide_requests WHERE requested>? AND (next_attempt<=? OR (platform IN ('freeview','freesat','freely') AND NOT EXISTS (SELECT 1 FROM metadata_sources m WHERE m.source_id=guide_requests.platform||'-'||guide_requests.region))) ORDER BY updated,requested DESC LIMIT 8",
             (now-14*86400,now)).fetchall()]
     results=[]
     for job in jobs:
@@ -25,10 +25,9 @@ def run_once(db_path,cache_root):
             if platform=="sky":
                 result=refresh_sky(db_path,path,region)
             else:
-                result=refresh_personal(db_path,path,region,detail_limit=30,platform=platform)
-            partial=platform!="sky" and result["access_known"]<result["upcoming"]
-            due=int(time.time())+(300 if partial else 43200)
-            status="Checking access details." if partial else "Ready"
+                result=refresh_personal(db_path,path,region,detail_limit=0,platform=platform)
+            due=int(time.time())+43200
+            status="Listings loaded."
             if result.get("paused_until",0)>time.time():
                 due=result["paused_until"]
                 status="Access checks paused."
@@ -40,6 +39,9 @@ def run_once(db_path,cache_root):
             db.execute("UPDATE guide_requests SET updated=?,next_attempt=?,status=? WHERE platform=? AND region=?",
                 (int(time.time()),due,status,platform,region))
         results.append({"platform":platform,"region":region,**result})
+    from .metadata import fetch_details
+    metadata=fetch_details(db_path,cache_root)
+    results.append(metadata)
     descriptions=refresh_descriptions(db_path)
     if descriptions:results.append({"descriptions":descriptions})
     return results

@@ -48,6 +48,15 @@ CREATE TABLE IF NOT EXISTS programme_descriptions (
 CREATE TABLE IF NOT EXISTS description_refresh_state (
  source_id TEXT PRIMARY KEY, source_imported TEXT NOT NULL, donor_imported TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS metadata_queue (
+ source_id TEXT NOT NULL, programme_id TEXT NOT NULL, signature TEXT NOT NULL,
+ parameters TEXT NOT NULL, event TEXT NOT NULL, attempted INTEGER NOT NULL DEFAULT 0,
+ next_attempt INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(source_id,programme_id)
+);
+CREATE TABLE IF NOT EXISTS metadata_sources (source_id TEXT PRIMARY KEY,last_served INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS metadata_status (id INTEGER PRIMARY KEY CHECK(id=1),paused_until INTEGER NOT NULL,updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS metadata_due ON metadata_queue(source_id,next_attempt);
 CREATE INDEX IF NOT EXISTS programme_times ON programmes(start,stop);
 CREATE INDEX IF NOT EXISTS programme_channel ON programmes(source_id,channel_id,start);
 CREATE INDEX IF NOT EXISTS lineup_region ON lineups(platform,region,source_id,channel_id);
@@ -86,7 +95,7 @@ def flag(value):
         raise ValueError("Access-service flags must be true, false or null")
     return None if value is None else int(value)
 
-def replace_source(path, dataset, public=True):
+def replace_source(path, dataset, public=True, after_replace=None):
     """Validate before the transaction; a failed import leaves the previous guide intact."""
     source = dataset["source"]
     source_id = text(source["id"], 100)
@@ -146,4 +155,5 @@ def replace_source(path, dataset, public=True):
         db.executemany("INSERT INTO channels VALUES (?,?,?)", channels)
         db.executemany("INSERT INTO lineups VALUES (?,?,?,?,?,?)", lineups)
         db.executemany("INSERT INTO programmes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", programmes)
+        if after_replace:after_replace(db)
     return len(programmes)

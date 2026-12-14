@@ -170,7 +170,9 @@ def create_app(test_config=None):
             if channel_key:
                 base+=" AND p.source_id=? AND p.channel_id=?"
                 params.extend(channel_key)
-            coverage = db.execute("SELECT l.platform,MIN(p.start) first,MAX(p.stop) last,COUNT(DISTINCT p.channel_id) channels,COUNT(DISTINCT p.id) airings,COUNT(DISTINCT CASE WHEN p.ad IS NOT NULL THEN p.id END) access_known"+base+" GROUP BY l.platform", params).fetchall()
+            coverage = db.execute("SELECT l.platform,MIN(p.start) first,MAX(p.stop) last,COUNT(DISTINCT p.channel_id) channels,COUNT(DISTINCT p.id) airings,COUNT(DISTINCT CASE WHEN p.ad IS NOT NULL THEN p.id END) access_known,COUNT(DISTINCT CASE WHEN p.stop>? THEN p.id END) upcoming,COUNT(DISTINCT CASE WHEN p.stop>? AND p.ad IS NOT NULL THEN p.id END) upcoming_known"+base+" GROUP BY l.platform", [int(now().timestamp()),int(now().timestamp()),*params]).fetchall()
+            pause=db.execute("SELECT paused_until FROM metadata_status WHERE id=1").fetchone()
+            metadata_pause=pause[0] if pause and pause[0]>now().timestamp() else 0
             groups=OrderedDict();now_next=[];rows=[]
             if view=="now-next":
                 channels=[c for c in channel_options if not channel_key or (c["source_id"],c["id"])==channel_key]
@@ -258,7 +260,7 @@ def create_app(test_config=None):
             region=region, period=period, kind=kind, q=q, flags=flags, start_date=start_date,end_date=end_date,
             channel_guide_url=channel_guide_url,channel_notice=channel_notice,view=view,view_url=view_url,channel_options=channel_options,channel_value=channel_value,now_next=now_next,
             groups=groups,total=total,page=page,pages=(total+PAGE_SIZE-1)//PAGE_SIZE,previous=page_url(page-1),
-            next_url=page_url(page+1),metadata_incomplete=any(r["access_known"]<r["airings"] for r in coverage),coverage=coverage,sources=source_items,
+            next_url=page_url(page+1),metadata_pause=metadata_pause,metadata_incomplete=any(r["upcoming_known"]<r["upcoming"] for r in coverage),coverage=coverage,sources=source_items,
             synthetic=any(s["synthetic"] for s in source_items),error=error,requests=requests,personal=app.config["PERSONAL"] and not app.config["PUBLIC"]),400 if error else 200
 
     return app

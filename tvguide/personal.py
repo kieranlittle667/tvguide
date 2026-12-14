@@ -16,53 +16,116 @@ LONDON=ZoneInfo("Europe/London")
 BASE="https://www.freeview.co.uk"
 
 class PersonalClient:
-    def __init__(self,cache,maximum=300,base=BASE,headers=None,require_status=True):
+    def __init__(self,cache,maximum=None,base=BASE,headers=None,require_status=True,
+                 minimum_interval=1.1,pace_path=None):
         self.base=base;self.headers=headers or {};self.require_status=require_status
         self.root=Path(cache);self.root.mkdir(parents=True,exist_ok=True)
-        self.requests=0;self.maximum=maximum;self.last=0;self.last_fetched=0
+        self.requests=0;self.maximum=maximum;self.last_fetched=0;self.next_refresh_at=0
+        self.minimum_interval=minimum_interval
         self.state_path=self.root/"request-budget.json"
-        try:self.state=json.loads(self.state_path.read_text(encoding="utf-8"))
-        except FileNotFoundError:self.state={}
+        self.pace_path=Path(pace_path) if pace_path else self.state_path
+        self.state=self.read_state(self.state_path)
+        self.roll_day()
+        if self.pace_path!=self.state_path:
+            shared=self.read_state(self.pace_path)
+            until=max([shared.get("backoff_until",0)]+[self.read_state(self.pace_path.parent/p/"request-budget.json").get("backoff_until",0) for p in ("freeview","freesat","freely")])
+            if until>shared.get("backoff_until",0):
+                shared["backoff_until"]=until;self.write_state(self.pace_path,shared)
+    @staticmethod
+    def read_state(path):
+        try:return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:return {}
+    @staticmethod
+    def write_state(path,value):
+        path.parent.mkdir(parents=True,exist_ok=True)
+        temporary=path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(value),encoding="utf-8");temporary.replace(path)
+    def roll_day(self):
         today=datetime.now(timezone.utc).date().isoformat()
-        if self.state.get("date")!=today:self.state={"date":today,"requests":0,"backoff_until":self.state.get("backoff_until",0),"last_request_at":self.state.get("last_request_at",0)}
-    def save(self):
-        self.state_path.write_text(json.dumps(self.state),encoding="utf-8")
+        if self.state.get("date")!=today:
+            self.state.update(date=today,requests=0)
+    def save(self):self.write_state(self.state_path,self.state)
     def get(self,path,params,ttl=43200,allow_missing=False):
-        url=self.base+path+("?" + urllib.parse.urlencode(params) if params else "")
+        url=self.base+path+("?"+urllib.parse.urlencode(params) if params else "")
         target=self.root/(hashlib.sha256(url.encode()).hexdigest()+".json")
-        if target.exists() and clock.time()-target.stat().st_mtime<ttl:
+        policy_path=target.with_suffix(".http.json")
+        policy=self.read_state(policy_path)
+        def lifetime():return 0 if policy.get("revalidate") else max(ttl,policy.get("max_age",0))
+        if target.exists() and clock.time()-target.stat().st_mtime<lifetime():
             self.last_fetched=target.stat().st_mtime
+            self.next_refresh_at=self.last_fetched+lifetime()
             return json.loads(target.read_text(encoding="utf-8"))
-        if clock.time()<self.state.get("backoff_until",0):
+        self.state=self.read_state(self.state_path) or self.state;self.roll_day()
+        pace=self.state if self.pace_path==self.state_path else self.read_state(self.pace_path)
+        if clock.time()<max(self.state.get("backoff_until",0),pace.get("backoff_until",0)):
             raise RuntimeError("Official source requested a backoff")
-        if self.state["requests"]>=self.maximum:
+        if self.maximum is not None and self.state["requests"]>=self.maximum:
             raise RuntimeError("Personal-use daily request budget reached")
-        clock.sleep(max(0,1.1-(clock.monotonic()-self.last),min(1.1,1.1-(clock.time()-self.state.get("last_request_at",0)))))
-        headers={"User-Agent":"AccessibleTVGuide/0.2 personal-use guide","Accept":"application/json"}
-        self.state["requests"]+=1;self.requests+=1;self.state["last_request_at"]=clock.time();self.save()
-        self.last=clock.monotonic()
+        clock.sleep(min(self.minimum_interval,max(0,self.minimum_interval-(clock.time()-pace.get("last_request_at",0)))))
+        headers={"User-Agent":"AccessibleTVGuide/0.4 personal-use guide","Accept":"application/json"}
         headers.update(self.headers)
+        if target.exists():
+            if policy.get("etag"):headers["If-None-Match"]=policy["etag"]
+            if policy.get("modified"):headers["If-Modified-Since"]=policy["modified"]
+        self.state["requests"]+=1;self.requests+=1
+        pace["last_request_at"]=clock.time();self.state["last_request_at"]=pace["last_request_at"]
+        def save_pace():
+            self.save()
+            if self.pace_path!=self.state_path:self.write_state(self.pace_path,pace)
+        def pause(status,retry=0):
+            failures=pace.get("failures",0)+1
+            until=clock.time()+max(retry,min(86400,3600*2**min(failures-1,5)))
+            pace.update(failures=failures,backoff_until=until,last_http_status=status)
+            self.state.update(backoff_until=until,last_http_status=status)
+            save_pace()
+        save_pace()
+        response_headers={};not_modified=False
         try:
             with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=20) as response:
+                response_headers=response.headers
                 payload=response.read(16*1024*1024+1)
                 if len(payload)>16*1024*1024:raise ValueError("Official response exceeds size limit")
                 data=json.loads(payload)
+                if not isinstance(data,dict):raise ValueError("Official response is not an object")
                 if self.require_status and data.get("status")!="success":raise ValueError("Official response did not report success")
         except urllib.error.HTTPError as error:
-            if allow_missing and error.code==404:
+            response_headers=error.headers
+            if error.code==304 and target.exists():
+                data=json.loads(target.read_text(encoding="utf-8"));not_modified=True
+            elif allow_missing and error.code==404:data={}
+            else:
+                from .feeds import retry_seconds
+                pause(error.code,retry_seconds(error.headers.get("Retry-After"),clock.time()))
                 error.close()
-                target.write_text("{}",encoding="utf-8")
-                self.last_fetched=target.stat().st_mtime
-                return {}
-            from .feeds import retry_seconds
-            self.state["backoff_until"]=clock.time()+max(3600,retry_seconds(error.headers.get("Retry-After"),clock.time()))
-            self.state["last_http_status"]=error.code
-            self.save();error.close()
-            raise RuntimeError("Official source HTTP error; fetching paused") from None
-        temporary=target.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data),encoding="utf-8");temporary.replace(target)
-        self.last_fetched=target.stat().st_mtime
+                raise RuntimeError("Official source HTTP error; fetching paused") from None
+            error.close()
+        except (urllib.error.URLError,TimeoutError,OSError,ValueError):
+            pause(0)
+            raise RuntimeError("Official source unavailable; fetching paused") from None
+        pace.update(failures=0,backoff_until=0);self.state["backoff_until"]=0;save_pace()
+        if not not_modified:policy={}
+        control=response_headers.get("Cache-Control","").lower()
+        age=re.search(r"(?:^|,)\s*max-age=(\d+)",control)
+        if age:policy["max_age"]=int(age[1])
+        if "no-cache" in control:policy["revalidate"]=True
+        elif control:policy["revalidate"]=False
+        for name,key in (("ETag","etag"),("Last-Modified","modified")):
+            if response_headers.get(name):policy[key]=response_headers[name]
+        self.last_fetched=clock.time();self.next_refresh_at=self.last_fetched+lifetime()
+        if "no-store" in control:
+            target.unlink(missing_ok=True);policy_path.unlink(missing_ok=True)
+        else:
+            if not_modified:os.utime(target,None)
+            else:self.write_state(target,data)
+            self.write_state(policy_path,policy)
+            self.last_fetched=target.stat().st_mtime
         return data
+
+
+def everyone_client(cache):
+    return PersonalClient(cache,maximum=None,base="https://www."+Path(cache).name+".co.uk",
+                          minimum_interval=2,pace_path=Path(cache).parent/"everyone-tv-state.json")
+
 
 def duration(value):
     match=re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?",value)
@@ -99,17 +162,19 @@ def enrich(item,event,detail,checked_at=None):
             if any(item.get(key) is not None for key in ("ad","subtitles","signed")):
                 item["checked"]=datetime.fromtimestamp(checked_at or clock.time(),timezone.utc).isoformat()
             else:item.pop("checked",None)
-            return
+            return True
+    return False
 
 
-def refresh_personal(db_path,cache,region="north-east",days=7,detail_limit=30,progress=None,platform="freeview",request_budget=300):
+def refresh_personal(db_path,cache,region="north-east",days=7,detail_limit=30,progress=None,platform="freeview",request_budget=None):
     if os.getenv("GUIDE_PUBLIC","true").lower()!="false":
         raise ValueError("Personal-use data requires GUIDE_PUBLIC=false and private network access")
     from .profiles import network_for
     from .catalogue import PLATFORMS,REGIONS
     if platform not in {"freeview","freesat","freely"}:raise ValueError("Unknown platform")
     network=network_for(platform,region,Path(cache).parent)
-    client=PersonalClient(cache,maximum=request_budget,base="https://www."+platform+".co.uk")
+    client=PersonalClient(cache,maximum=request_budget,base="https://www."+platform+".co.uk",
+        minimum_interval=2,pace_path=Path(cache).parent/"everyone-tv-state.json")
     channel_response=client.get("/api/channel-list",{"nid":network},86400)
     channels=[]
     known=set()
@@ -136,61 +201,11 @@ def refresh_personal(db_path,cache,region="north-east",days=7,detail_limit=30,pr
         "credit":"Listings supplied by "+PLATFORMS[platform]+" / Everyone TV for private personal use.",
         "permission":"Private use under the "+PLATFORMS[platform]+" website terms, checked 14 December 2026. No public redistribution.",
         "public_display_allowed":False},"channels":channels,"programmes":list(programmes.values())}
-    # Reuse only the exact same service/broadcast identity, with an explicit metadata age.
-    source_id=platform+"-"+region
+    from .metadata import prepare_snapshot,fetch_details
+    install=prepare_snapshot(db_path,dataset,events,network)
+    replace_source(db_path,dataset,public=False,after_replace=install)
+    result=fetch_details(db_path,Path(cache).parent,limit=detail_limit,source_ids=[platform+"-"+region],clients={platform:client}) if detail_limit else {}
     with database(db_path) as db:
-        previous={row["id"]:row for row in db.execute("SELECT id,description,ad,subtitles,signed,checked FROM programmes WHERE source_id=? AND checked IS NOT NULL",(source_id,))}
-    for item in programmes.values():
-        old=previous.get(item["id"])
-        if old:
-            for key in ("description","ad","subtitles","signed"):item[key]=old[key] if key=="description" or old[key] is None else bool(old[key])
-            item["checked"]=datetime.fromtimestamp(old["checked"],timezone.utc).isoformat()
-    # Make the real schedule available before slow, cached metadata enrichment.
-    replace_source(db_path,dataset,public=False)
-    # Looking up the exact broadcast can also supply other showings of that episode.
-    # Reuse only matching programme/service/broadcast identities in this platform.
-    now=clock.time()
-    with database(db_path) as db:
-        interest={row["programme_id"]:row["requested"] for row in db.execute(
-            "SELECT programme_id,requested FROM metadata_interest WHERE source_id=? AND requested>?",(source_id,int(now)-2*86400))}
-    with database(db_path) as db:
-        attempts={row["programme_id"]:row["attempted"] for row in db.execute("SELECT programme_id,attempted FROM metadata_attempts WHERE source_id=? AND attempted>?",(source_id,int(now)-86400))}
-    upcoming=[p for p in programmes.values() if datetime.fromisoformat(p["stop"]).timestamp()>now]
-    related={}
-    for item in upcoming:
-        related.setdefault((item["channel"],events[item["id"]]["program_id"]),[]).append(item)
-    def priority(item):
-        return (0 if item["id"] in interest else 1,
-            0 if not item.get("checked") else 1,
-            -interest.get(item["id"],0),
-            0 if datetime.fromisoformat(item["start"]).timestamp()<=now else 1,
-            item["start"],item["channel"])
-    count=0;paused_until=0
-    for item in sorted(upcoming,key=priority):
-        if item.get("checked") and datetime.fromisoformat(item["checked"]).timestamp()>now-86400:continue
-        if item["id"] in attempts:continue
-        if count>=detail_limit:break
-        event=events[item["id"]]
-        params={"sid":item["channel"],"nid":network,"pid":event["program_id"],
-            "start_time":event["start_time"],"duration":event["duration"]}
-        try:
-            detail=client.get("/api/program",params,86400,allow_missing=True)
-        except RuntimeError:
-            paused_until=client.state.get("backoff_until",0)
-            if client.state.get("requests",0)>=client.maximum:
-                tomorrow=datetime.now(timezone.utc).date()+timedelta(days=1)
-                paused_until=max(paused_until,datetime.combine(tomorrow,time.min,timezone.utc).timestamp())
-            break
-        for matching in related[(item["channel"],event["program_id"])]:
-            enrich(matching,events[matching["id"]],detail,checked_at=getattr(client,"last_fetched",clock.time()))
-        with database(db_path) as db,db:
-            db.execute("INSERT INTO metadata_attempts VALUES (?,?,?) ON CONFLICT(source_id,programme_id) DO UPDATE SET attempted=excluded.attempted",(source_id,item["id"],int(getattr(client,"last_fetched",clock.time()))))
-            db.execute("DELETE FROM metadata_attempts WHERE attempted<?",(int(now)-7*86400,))
-        count+=1
-        if count%25==0:
-            replace_source(db_path,dataset,public=False)
-            if progress:progress({"details_processed":count,"requests":client.requests})
-    replace_source(db_path,dataset,public=False)
-    return {"programmes":len(programmes),"upcoming":len(upcoming),
-        "access_known":sum(p["ad"] is not None for p in upcoming),
-        "details_processed":count,"paused_until":int(paused_until),"requests":client.requests}
+        row=db.execute("SELECT COUNT(*) upcoming,SUM(ad IS NOT NULL) known FROM programmes WHERE source_id=? AND stop>?",(platform+"-"+region,clock.time())).fetchone()
+    return {"programmes":len(programmes),"upcoming":row["upcoming"],"access_known":row["known"] or 0,
+            "details_processed":result.get("processed",0),"paused_until":result.get("paused_until",0),"requests":client.requests}
