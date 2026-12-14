@@ -1,7 +1,7 @@
 PLATFORMS = {"freeview": "Freeview", "sky": "Sky", "freesat": "Freesat", "freely": "Freely"}
 # Region choices are selectors, not invented postcode or channel-number mappings.
 REGIONS = {
- "north-east": ("England", "North East and Cumbria (NE24 default)"),
+ "north-east": ("England", "North East and Cumbria"),
  "north-west": ("England", "North West"), "yorkshire": ("England", "Yorkshire"),
  "east-yorkshire": ("England", "East Yorkshire and Lincolnshire"),
  "east-midlands": ("England", "East Midlands"), "west-midlands": ("England", "West Midlands"),

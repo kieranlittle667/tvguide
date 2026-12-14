@@ -1,6 +1,6 @@
 name: tvguide
 x-common: &common
-  image: local/tvguide:0.2.0
+  image: local/tvguide:0.3.0
   build: .
   restart: unless-stopped
   read_only: true

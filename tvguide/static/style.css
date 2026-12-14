@@ -38,8 +38,7 @@ thead th{background:var(--wash)}
 tbody th{font-weight:normal}
 td p{margin:.3rem 0 .6rem}
 .time-column{width:24%}.title-column{width:51%}.access-column{width:25%}
-.now-next th:first-child{width:30%}
-.now-next td{width:35%}
+.number-column{width:12%}.channel-column{width:23%}.now-column,.next-column{width:32.5%}
 summary{cursor:pointer;min-height:2.75rem;padding:.4rem 0;text-decoration:underline;text-underline-offset:.15em}
 details{margin:.5rem 0}
 dl{margin:.5rem 0}dt{font-weight:bold}dd{margin:0 0 .5rem}
@@ -54,7 +53,9 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:2rem}
 
 .now-next tbody h3{font-size:1rem;margin:.3rem 0}
 
-.table-scroll{max-width:100%;overflow-x:auto;margin:1rem 0 2rem}
+.table-scroll{position:relative;max-width:100%;overflow-x:auto;margin:1rem 0 2rem}
 .table-scroll table{min-width:36rem;margin:0}
-.table-scroll .now-next{min-width:42rem}
+.table-scroll .now-next{min-width:48rem}
 @media print{.table-scroll{overflow:visible}.table-scroll table{min-width:0}}
+
+.channel-number{font-weight:bold}

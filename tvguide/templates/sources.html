@@ -1,9 +1,21 @@
-{% extends "base.html" %}{% block title %}Listings and accessibility · TV guide{% endblock %}
-{% block content %}<div class="prose"><h1>Listings and accessibility</h1>
-<h2>Where listings come from</h2><p>This is an independent guide. It is not affiliated with Freeview, Sky, Freesat or Freely. A platform’s channel numbers and regional services must come from the connected data source.</p>
-{% if sources %}{% for source in sources %}<section><h3>{{ source.name }}</h3><p>{{ source.credit }}</p><p>{% if source.synthetic %}Fictional demonstration data. Not a broadcast schedule.{% else %}{{ source.permission }}{% endif %}</p><p>Last imported: {{ source.imported|importtime }}.</p></section>{% endfor %}{% else %}<p><strong>No live listings source is connected yet.</strong> Official data access and permission to display it must be settled before live listings are published.</p>{% endif %}
-<h2>Finding audio-described films</h2><ol><li>Choose one or more platforms and your TV region.</li><li>Select <strong>Audio-described films this week</strong>.</li><li>Read the matching broadcasts and their channel numbers. This shows the remaining part of the current UK calendar week, through Sunday.</li></ol><p>To look further ahead, choose <strong>All available upcoming listings</strong>. The available dates show what the feed actually supplies; they can differ between channels and platforms.</p>
-<h2>Access-service information</h2><p>In the private official-source guide, Sky supplies access flags with its schedule. Freeview, Freesat and Freely require extra programme lookups. All programme types are checked gradually within daily request limits, with priority given to programmes you view or search for. Complete week-long coverage cannot be guaranteed. Filtered results are therefore incomplete; check the coverage figures and the broadcaster’s own guide.</p><p>Regional line-ups use representative postcodes, not an exact transmitter prediction. Choose the service you receive if you live near a boundary.</p><p>Audio description, subtitles and sign language are separate filters. Selecting several requires all of them. Unknown information is kept separate from a confirmed “no”. Availability can differ between broadcasts and platforms.</p>
-<h2>Keyboard and screen readers</h2><p>Use the skip link to reach the main content. Filters use ordinary labelled form controls. The programme guide uses channel headings and native tables in channel-number order, then date and time order. Now and next has a channel row with current and upcoming broadcasts. Use your normal table commands to read headers and cells. Open Details for the synopsis and individual service flags. The guide works without JavaScript.</p><p>There are no custom keyboard shortcuts. Use your browser and screen reader’s normal form and heading commands. Text can be enlarged and the layout reflows on narrow screens.</p>
-<h2>Install on your phone</h2><p>On Android, use your browser’s Install app or Add to home screen option. On iPhone, open the guide in Safari, choose Share, then Add to Home Screen. Menu wording can vary by browser version.</p><p>The app shell works offline. Live listings require a connection; the app does not silently show an old cached schedule as current.</p>
-<h2>Privacy</h2><p>No advertising, analytics or third-party fonts are loaded. Filters are stored in the page address, so avoid putting personal information in searches you share. The hosting provider and reverse proxy may keep normal request logs.</p></div>{% endblock %}
+{% extends "base.html" %}{% block title %}Help · TV guide{% endblock %}
+{% block content %}<div class="prose"><h1>Help</h1>
+<h2>Using the guide</h2>
+<p>Choose your platform, region and channel. Now and next shows each channel’s number, current programme and next programme. Select a channel name to open its full guide.</p>
+<p>The programme guide is sorted by channel number, then date and time. Open Details for a synopsis and access information.</p>
+<h2>Access information</h2>
+<p>Yes and No come from the listing. Unknown means we don’t have that information. Access filters exclude unknown programmes, so their results can be incomplete.</p>
+<p>Freeview, Freesat and Freely need separate access checks. These are limited to avoid excessive requests. Sky supplies access flags with its schedule.</p>
+<h2>Descriptions</h2>
+<p>A missing description can use Sky’s listing when the region, channel, title and start/end times match. Known episode mismatches and conflicting descriptions are skipped. Details shows “Synopsis: Sky” for these matches.</p>
+<p>Access flags are not copied between platforms.</p>
+<h2>Keyboard and screen readers</h2>
+<p>Use the skip links to reach the filters or results. Tables have row and column headers. Use your screen reader’s usual table commands. On a narrow screen, the table scrolls sideways; the scroll area can receive keyboard focus.</p>
+<p>There are no custom shortcuts. Filtering also works without JavaScript.</p>
+<h2>Install on your phone</h2>
+<p>On Android, use your browser’s Install app or Add to home screen option. On iPhone, use Safari’s Share menu, then Add to Home Screen.</p>
+<p>Listings need a connection. Offline, the guide shows a reconnect message.</p>
+<h2>Sources</h2>
+{% for source in sources %}<section><h3>{{ source.name }}</h3><p>{{ source.credit }}</p><p>Loaded {{ source.imported|importtime }}.</p><details><summary>Usage terms</summary><p>{{ source.permission }}</p></details></section>{% else %}<p>No sources connected.</p>{% endfor %}
+<h2>Privacy</h2><p>No analytics are used. Searches appear in page addresses and may be recorded in server logs.</p>
+</div>{% endblock %}

@@ -41,6 +41,13 @@ CREATE TABLE IF NOT EXISTS metadata_attempts (
  source_id TEXT NOT NULL, programme_id TEXT NOT NULL, attempted INTEGER NOT NULL,
  PRIMARY KEY(source_id,programme_id)
 );
+CREATE TABLE IF NOT EXISTS programme_descriptions (
+ source_id TEXT NOT NULL, programme_id TEXT NOT NULL, donor_source_id TEXT NOT NULL,
+ description TEXT NOT NULL, matched INTEGER NOT NULL, PRIMARY KEY(source_id,programme_id)
+);
+CREATE TABLE IF NOT EXISTS description_refresh_state (
+ source_id TEXT PRIMARY KEY, source_imported TEXT NOT NULL, donor_imported TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS programme_times ON programmes(start,stop);
 CREATE INDEX IF NOT EXISTS programme_channel ON programmes(source_id,channel_id,start);
 CREATE INDEX IF NOT EXISTS lineup_region ON lineups(platform,region,source_id,channel_id);

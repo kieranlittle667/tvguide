@@ -66,7 +66,7 @@ class GuideTests(unittest.TestCase):
         body=self.client.get("/?kind=series&ad=1&range=available").get_data(as_text=True)
         self.assertIn("0 programmes found",body)
         body=self.client.get("/?kind=series").get_data(as_text=True)
-        self.assertIn("Not supplied",body)
+        self.assertIn("Unknown",body)
     def test_failed_import_preserves_existing_schedule(self):
         modified=copy.deepcopy(self.data)
         modified["programmes"][0]["channel"]="missing"
@@ -107,7 +107,7 @@ class GuideTests(unittest.TestCase):
             self.assertEqual(self.client.post(endpoint).status_code,404)
     def test_empty_database_has_honest_empty_state(self):
         app=create_app({"TESTING":True,"DATABASE":str(Path(self.temp.name)/"empty.sqlite"),"NOW":NOW})
-        self.assertIn("No listings are connected",app.test_client().get("/").get_data(as_text=True))
+        self.assertIn("No listings yet",app.test_client().get("/").get_data(as_text=True))
     def test_offline_and_pwa_routes(self):
         self.assertEqual(self.client.get("/offline").status_code,200)
         with self.client.get("/static/app.js") as response:

@@ -40,9 +40,16 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(len(context["groups"]),3)
     def test_programme_table_has_caption_and_headers(self):
         body,_=self.get("/")
-        for text in ['scope="row"','scope="col">Audio description','<caption>Demo One, Freeview 10','Skip to results','Skip to guide filters']:
+        for text in ['scope="row"','scope="col">Audio description','<caption class="sr-only">Demo One, Freeview 10','Skip to results','Skip to guide filters']:
             self.assertIn(text,body)
         self.assertNotIn('class="programme-list"',body)
+    def test_channel_number_is_a_column_in_now_next(self):
+        body,context=self.get("/?view=now-next")
+        self.assertIn('scope="col">Number</th>',body)
+        self.assertIn('class="channel-number">10</td>',body)
+    def test_full_guide_heading_contains_channel_number(self):
+        body,_=self.get("/")
+        self.assertIn('>10: Demo One</h3>',body)
     def test_now_next_means_actual_current_and_first_future(self):
         _,context=self.get("/?view=now-next&ad=1&kind=film&q=unmatched")
         channels=context["now_next"]

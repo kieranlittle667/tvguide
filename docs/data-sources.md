@@ -25,6 +25,18 @@ North East network references use Blyth's published library postcode, not a home
 
 Sky bouquet references are factual regional identifiers cross-checked for North East against the receiver and official catalogue. Other regional identifiers are referenced from the [regional table](https://github.com/Permanently/sky-epg-xmltv/blob/main/data/regions.json); no listings are taken from that repository. Other regional services still need live verification.
 
+## Matched descriptions from Sky
+
+The private worker can fill an empty description from the Sky data already stored for that region. The match requires the same channel, programme title, start and end time. Case, punctuation, a leading New: label and known simulcast channel names are normalised. Known episode mismatches and conflicting candidate descriptions are rejected.
+
+The fallback is stored separately from the original programme. Own-source descriptions take precedence. The Sky source must remain eligible for display; expired or private-only donor text is also excluded from search when it is not eligible. Access flags are never taken from the donor.
+
+The worker queues a Sky guide for a region when an Everyone TV platform is requested. It reuses cached Sky data and stays within the existing Sky request cap. There are no extra per-programme requests for these descriptions.
+
+Matching runs locally even when upstream requests are paused. Unchanged source snapshots are skipped, and only one region's matching index is held in memory.
+
+The 300- and 400-request caps are app defaults, not published provider quotas.
+
 ## Optional licensed feeds
 
 config/feeds.json is empty. Canonical JSON and XMLTV imports remain available for separately permitted sources. Public use requires an explicit public-display grant; personal-source data is never shown in public mode.

@@ -32,6 +32,8 @@ const out=path.resolve(__dirname,"../work");
   await page.getByRole("navigation",{name:"Guide views",exact:true}).getByRole("link",{name:"Now and next",exact:true}).click();
   await page.getByRole("heading",{name:/Now and next:/}).waitFor();
   await page.getByRole("columnheader",{name:"On now",exact:true}).waitFor();
+  await page.getByRole("columnheader",{name:"Number",exact:true}).waitFor();
+  if(!await page.locator(".channel-number").first().innerText())throw Error("Channel number missing");
   await page.screenshot({path:path.join(out,"now-next-table-"+width+".png"),fullPage:false});
   const nowAudit=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa","wcag22aa"]).analyze();
   results.push({view:"now-next",width,violations:nowAudit.violations.map(v=>({id:v.id,nodes:v.nodes.length})),horizontalOverflow:await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)});
