@@ -101,7 +101,7 @@ def create_app(test_config=None):
             if view not in {"guide","now-next","on-now"}:raise ValueError("Choose a guide view")
             if channel_value:
                 key=json.loads(channel_value)
-                if not isinstance(key,list) or len(key)!=2 or any(not isinstance(v,str) or len(v)>100 for v in key):raise ValueError("Invalid channel")
+                if not isinstance(key,list) or len(key)!=2 or any(not isinstance(v,str) or len(v)>limit for v,limit in zip(key,(100,150))):raise ValueError("Invalid channel")
                 channel_key=tuple(key)
                 channel_value=json.dumps(key,separators=(",",":"))
             if any(p not in PLATFORMS for p in platforms) or region not in REGIONS:
@@ -182,7 +182,16 @@ def create_app(test_config=None):
             if channel_key:
                 base+=" AND p.source_id=? AND p.channel_id=?"
                 params.extend(channel_key)
-            coverage = db.execute("SELECT l.platform,MIN(p.start) first,MAX(p.stop) last,COUNT(DISTINCT p.channel_id) channels,COUNT(DISTINCT p.id) airings,COUNT(DISTINCT CASE WHEN p.ad IS NOT NULL THEN p.id END) access_known,COUNT(DISTINCT CASE WHEN p.stop>? THEN p.id END) upcoming,COUNT(DISTINCT CASE WHEN p.stop>? AND p.ad IS NOT NULL THEN p.id END) upcoming_known"+base+" GROUP BY l.platform", [int(now().timestamp()),int(now().timestamp()),*params]).fetchall()
+            # The regional match gives each programme one row per platform.
+            # Channel and programme IDs are only unique within their source.
+            instant=int(now().timestamp())
+            coverage = db.execute("""
+                SELECT l.platform, MIN(p.start) first, MAX(p.stop) last,
+                    COUNT(DISTINCT json_array(p.source_id,p.channel_id)) channels,
+                    COUNT(*) airings, COUNT(p.ad) access_known,
+                    COUNT(CASE WHEN p.stop>? THEN 1 END) upcoming,
+                    COUNT(CASE WHEN p.stop>? THEN p.ad END) upcoming_known
+                """+base+" GROUP BY l.platform", [instant,instant,*params]).fetchall()
             pause=db.execute("SELECT paused_until FROM metadata_status WHERE id=1").fetchone()
             metadata_pause=pause[0] if pause and pause[0]>now().timestamp() else 0
             groups=OrderedDict();now_next=[];on_now_groups=OrderedDict();rows=[];total_channels=0;page_count=0;first_channel=0;last_channel=0

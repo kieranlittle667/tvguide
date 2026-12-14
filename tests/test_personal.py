@@ -101,6 +101,17 @@ class PersonalTests(unittest.TestCase):
         saved=json.loads((self.root/"request-budget.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["last_http_status"],429)
         self.assertGreater(saved["backoff_until"],time.time()+7100)
+    def test_first_import_failure_respects_retry_delay_without_metadata(self):
+        with database(self.db) as db,db:
+            db.execute("INSERT INTO guide_requests(platform,region,requested) VALUES ('freeview','north-east',?)",(int(time.time()),))
+        with patch.dict(os.environ,{"GUIDE_PUBLIC":"false"}),patch("tvguide.worker.refresh_personal",side_effect=RuntimeError("offline")) as refresh:
+            run_once(self.db,self.root)
+            run_once(self.db,self.root)
+            self.assertEqual(refresh.call_count,1)
+            with database(self.db) as db,db:
+                db.execute("UPDATE guide_requests SET next_attempt=0")
+            run_once(self.db,self.root)
+            self.assertEqual(refresh.call_count,2)
     def test_worker_failure_retains_schedule_and_delays(self):
         replace_source(self.db,dataset())
         with database(self.db) as db,db:
