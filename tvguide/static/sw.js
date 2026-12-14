@@ -1,5 +1,5 @@
-const CACHE="tvguide-shell-v5";
-const SHELL=["/offline","/static/style.css?v=0.5.0","/static/app.js?v=0.5.0","/static/icon-192.png","/static/icon-512.png"];
+const CACHE="tvguide-shell-v6";
+const SHELL=["/offline","/static/style.css?v=0.5.1","/static/app.js?v=0.5.1","/static/icon-192.png","/static/icon-512.png"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL))));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("tvguide-shell-")&&key!==CACHE).map(key=>caches.delete(key))))));
 self.addEventListener("fetch",event=>{
