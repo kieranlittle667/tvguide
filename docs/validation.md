@@ -1,22 +1,18 @@
 # Validation
 
-## Completed locally
+## Revised local build
 
-- 38 Python regression tests passed, covering filters, regional channel numbers, unknown access flags, atomic imports, permissions and expiry, date boundaries, input escaping, XML entities, private import queues and persistent HTTP backoff.
-- Headless Chrome checks passed at 1280 and 320 pixels, and dark mode at 420 pixels, without horizontal overflow.
-- axe WCAG 2 A/AA, 2.1 AA and 2.2 AA reported no violations in the tested guide views.
-- The film preset, platform comparison, Wales selection, keyboard skip link, filtering without JavaScript and explicit PWA offline fallback passed.
-- Private North East schedules were imported from all four official sources. At the initial check, Freeview, Freesat and Freely supplied seven days; Sky supplied nine.
-- Freeview/Freesat/Freely detail responses were checked for explicit per-broadcast TV access flags. Sky flags came from its schedule response. Unknown flags remain unknown.
+- 56 Python regression tests pass. New cases cover channel/date ordering, real current and first-future selection, missing broadcasts, channel filtering, hidden unknown broadcasts queued by access filters, every programme type across the three Everyone TV adapters, exact repeat-broadcast reuse, retained known flags, cleared missing flags and provider backoff across a date change.
+- Headless Chrome checks pass at 1280 and 320 pixels, plus 420 pixels in dark mode, for both programme tables and Now and next.
+- axe WCAG 2 A/AA, 2.1 AA and 2.2 AA checks report no violations in those tested views. There is no page-wide horizontal overflow at the tested widths. Tables scroll within their own areas on narrow screens; keyboard horizontal scrolling is checked.
+- Chrome's accessibility tree exposes native tables, column headers and row headers. Keyboard skip links, focus after filtering, channel selection, changing region, filtering without JavaScript and the explicit offline fallback pass.
+- Live non-film detail responses from Freeview, Freesat and Freely matched their broadcast identities and supplied explicit AD=false and subtitles=true values. These were individual checks, not full-guide validation. Freeview reached its existing daily cap during the checks; it was not bypassed.
 
-Browser checks passed with both labelled fictional fixtures and the private live North East dataset. Local live-data checks do not establish complete coverage or the correctness of every listing.
+## Remaining checks and limitations
 
-## Known limits and remaining checks
+- The revised image has not been built or deployed. The existing deployment previously passed 38 tests inside its Linux image; that is not a Linux test of this revision.
+- All programme types can be checked, but the source endpoints require individual lookups. The daily request caps cannot supply complete week-long access metadata. Filters can miss broadcasts with unknown flags.
+- Manual desktop/mobile screen-reader operation and installation on a physical phone have not been tested.
+- North East regional profiles were checked. Other UK choices still need live verification.
 
-- Freeview, Freesat and Freely film metadata is incomplete and collected within request limits. Other programme types may have no access flags yet. AD searches are not an exhaustive list.
-- Freely paused further requests after an HTTP error during the initial detail pass. The existing schedule was retained.
-- North East regional profiles were checked. Other UK choices use representative postcodes or regional Sky bouquets and still need live verification.
-- Docker build/runtime, private DNS, certificates, NPM restrictions and outside-network denial await deployment approval and testing.
-- Installation on a physical phone and manual desktop/mobile screen-reader operation have not been tested.
-
-Automated accessibility checks are not screen-reader testing.
+Automated checks and accessibility-tree inspection are not manual screen-reader testing.

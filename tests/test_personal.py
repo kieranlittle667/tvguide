@@ -28,6 +28,9 @@ class PersonalTests(unittest.TestCase):
     def detail(self,**access):
         return {"data":{"programs":[{"events":[{"start_time":self.event["start_time"],
             "event_locator":"broadcast-one","access_services":{"tv":access}}]}]}}
+    def test_unverified_genre_is_not_guessed_as_news(self):
+        event={**self.event,"genre":"urn:fvc:metadata:cs:ContentSubjectCS:2014-07:2"}
+        self.assertEqual(parse_event(event,"channel-one")["kind"],"other")
     def test_explicit_access_flags_only(self):
         item=parse_event(self.event,"channel-one")
         enrich(item,self.event,self.detail(audio_description=True,subtitles=False,signing="true"))
@@ -42,6 +45,12 @@ class PersonalTests(unittest.TestCase):
         enrich(item,self.event,detail)
         self.assertIsNone(item["ad"])
         self.assertNotIn("checked",item)
+    def test_new_unknown_flag_does_not_inherit_old_yes(self):
+        item=parse_event(self.event,"channel-one")
+        item.update(ad=True,checked="2026-12-01T00:00:00+00:00")
+        enrich(item,self.event,self.detail(subtitles=True))
+        self.assertIsNone(item["ad"])
+        self.assertIs(item["subtitles"],True)
     def test_missing_flags_are_not_marked_checked(self):
         item=parse_event(self.event,"channel-one")
         enrich(item,self.event,self.detail())

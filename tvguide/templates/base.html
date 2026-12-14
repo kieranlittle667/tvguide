@@ -4,15 +4,16 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#174c43"><meta name="description" content="A simple UK TV guide with filters for audio description, subtitles and signed programmes.">
 <title>{% block title %}TV guide{% endblock %}</title>
-<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='0.2.0') }}">
 <link rel="manifest" href="{{ url_for('static',filename='manifest.webmanifest') }}">
 <link rel="icon" href="{{ url_for('static',filename='icon.svg') }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ url_for('static',filename='icon-192.png') }}">
-<script src="{{ url_for('static',filename='app.js') }}" defer></script>
+<script src="{{ url_for('static',filename='app.js',v='0.2.0') }}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
+{% block guide_skip_links %}{% endblock %}
 <header class="site-header"><a class="brand" href="/" aria-label="TV guide home">TV guide</a><nav aria-label="Main"><a href="/">Find programmes</a><a href="/sources">Listings and help</a></nav></header>
-<main id="main">{% block content %}{% endblock %}</main>
+<main id="main" tabindex="-1">{% block content %}{% endblock %}</main>
 <footer><p>Times are shown in UK local time (GMT or BST). Schedules can change.</p><p><a href="/sources">Data sources and accessibility</a> · No adverts or tracking.</p></footer>
 </body></html>

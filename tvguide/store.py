@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS guide_requests (
  status TEXT NOT NULL DEFAULT 'Waiting for the first import.',
  PRIMARY KEY(platform,region)
 );
+CREATE TABLE IF NOT EXISTS metadata_interest (
+ source_id TEXT NOT NULL, programme_id TEXT NOT NULL, requested INTEGER NOT NULL,
+ PRIMARY KEY(source_id,programme_id)
+);
+CREATE TABLE IF NOT EXISTS metadata_attempts (
+ source_id TEXT NOT NULL, programme_id TEXT NOT NULL, attempted INTEGER NOT NULL,
+ PRIMARY KEY(source_id,programme_id)
+);
 CREATE INDEX IF NOT EXISTS programme_times ON programmes(start,stop);
 CREATE INDEX IF NOT EXISTS programme_channel ON programmes(source_id,channel_id,start);
 CREATE INDEX IF NOT EXISTS lineup_region ON lineups(platform,region,source_id,channel_id);

@@ -1,4 +1,6 @@
 import os
+import json
+import hashlib
 from collections import OrderedDict
 from datetime import datetime, date, time, timedelta, timezone
 from pathlib import Path
@@ -73,6 +75,10 @@ def create_app(test_config=None):
     @app.get("/")
     def guide():
         error = None
+        channel_notice=""
+        view=request.args.get("view","guide")
+        channel_value=request.args.get("channel","")
+        channel_key=None
         args = request.args
         platforms = list(dict.fromkeys(args.getlist("platform"))) or ["freeview"]
         region = args.get("region", "north-east")
@@ -87,6 +93,12 @@ def create_app(test_config=None):
         start_date = args.get("from", today.isoformat())
         end_date = args.get("to", (today+timedelta(days=6)).isoformat())
         try:
+            if view not in {"guide","now-next"}:raise ValueError("Choose a guide view")
+            if channel_value:
+                key=json.loads(channel_value)
+                if not isinstance(key,list) or len(key)!=2 or any(not isinstance(v,str) or len(v)>100 for v in key):raise ValueError("Invalid channel")
+                channel_key=tuple(key)
+                channel_value=json.dumps(key,separators=(",",":"))
             if any(p not in PLATFORMS for p in platforms) or region not in REGIONS:
                 raise ValueError("Choose a listed platform and region.")
             if kind not in ("","film","series","sport","news","other") or len(q)>160:
@@ -115,6 +127,7 @@ def create_app(test_config=None):
             error = "Check your filters. Choose listed options and valid dates, with the end on or after the start (up to one year)."
             platforms, region, period, page = ["freeview"], "north-east", "today", 1
             kind, q, flags = "", "", dict.fromkeys(flags, False)
+            view,channel_key,channel_value="guide",None,""
             begin, end = today, today+timedelta(days=1)
         lower = int(datetime.combine(begin,time.min,LONDON).timestamp())
         upper = int(datetime.combine(end,time.min,LONDON).timestamp())
@@ -141,39 +154,83 @@ def create_app(test_config=None):
             params = [*platforms,region,region,*source_ids]
             base = """ FROM programmes p JOIN channels c ON c.source_id=p.source_id AND c.id=p.channel_id
                 JOIN lineups l ON l.source_id=p.source_id AND l.channel_id=p.channel_id WHERE """+match
+            rank="MIN(CASE l.platform WHEN 'freeview' THEN 0 WHEN 'sky' THEN 10000 WHEN 'freesat' THEN 20000 ELSE 30000 END + CAST(l.number AS INTEGER))"
+            channel_rows=db.execute("SELECT c.id,c.source_id,c.name,"+rank+" channel_order,json_group_array(DISTINCT json_object('platform',l.platform,'number',l.number,'subscription',l.subscription)) mappings"+base+" GROUP BY c.source_id,c.id ORDER BY channel_order,c.name,c.source_id",params).fetchall()
+            channel_options=[]
+            for row in channel_rows:
+                option=dict(row);option["mappings"]=sorted(json.loads(row["mappings"]),key=lambda m:(list(PLATFORMS).index(m["platform"]),int(m["number"])))
+                option["value"]=json.dumps([row["source_id"],row["id"]],separators=(",",":"))
+                option["label"]=" / ".join(m["number"] for m in option["mappings"])+", "+row["name"]+" ("+", ".join(PLATFORMS[m["platform"]] for m in option["mappings"])+")"
+                channel_options.append(option)
+            if channel_key and channel_key not in {(c["source_id"],c["id"]) for c in channel_options}:
+                channel_notice="The previous channel is not available in this selection. Showing all channels."
+                channel_key,channel_value=None,""
+            if channel_key:
+                base+=" AND p.source_id=? AND p.channel_id=?"
+                params.extend(channel_key)
             coverage = db.execute("SELECT l.platform,MIN(p.start) first,MAX(p.stop) last,COUNT(DISTINCT p.channel_id) channels,COUNT(DISTINCT p.id) airings,COUNT(DISTINCT CASE WHEN p.ad IS NOT NULL THEN p.id END) access_known"+base+" GROUP BY l.platform", params).fetchall()
-            conditions = ["p.stop>?", "p.start<?"]
-            filters = [lower,upper]
-            if kind:
-                conditions.append("p.kind=?")
-                filters.append(kind)
-            for name,value in flags.items():
-                if value:
-                    conditions.append("p."+name+"=1")
-            if q:
-                conditions.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
-                term = "%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
-                filters.extend([term,term])
-            condition = " AND "+" AND ".join(conditions)
-            group = " GROUP BY p.source_id,p.id "
-            # One airing, with every matching platform's channel number attached, rather than duplicate results.
-            total = db.execute("SELECT COUNT(*) FROM (SELECT p.id"+base+condition+group+")",[*params,*filters]).fetchone()[0]
-            if page > max(1, (total+PAGE_SIZE-1)//PAGE_SIZE):
-                abort(404)
-            rows = db.execute("""SELECT p.*,c.name channel_name,
-                json_group_array(json_object('platform',l.platform,'number',l.number,'subscription',l.subscription)) mappings"""
-                +base+condition+group+" ORDER BY p.start,c.name,p.id LIMIT ? OFFSET ?",
-                [*params,*filters,PAGE_SIZE,(page-1)*PAGE_SIZE]).fetchall()
-        import json
-        groups = OrderedDict()
-        for row in rows:
-            item = dict(row)
-            import hashlib
-            item["dom_id"] = hashlib.sha256((row["source_id"]+"|"+row["id"]).encode()).hexdigest()[:20]
-            item["mappings"] = sorted(json.loads(item["mappings"]),key=lambda m:(m["platform"],int(m["number"])))
-            item["is_now"] = row["start"]<=now().timestamp()<row["stop"]
-            day = datetime.fromtimestamp(row["start"],LONDON).strftime("%A %d %B %Y")
-            groups.setdefault(day,[]).append(item)
+            groups=OrderedDict();now_next=[];rows=[]
+            if view=="now-next":
+                channels=[c for c in channel_options if not channel_key or (c["source_id"],c["id"])==channel_key]
+                total=len(channels)
+                if page>max(1,(total+PAGE_SIZE-1)//PAGE_SIZE):abort(404)
+                channels=channels[(page-1)*PAGE_SIZE:page*PAGE_SIZE]
+                if channels:
+                    pairs=",".join("(?,?)" for _ in channels)
+                    pair_params=[v for c in channels for v in (c["source_id"],c["id"])]
+                    def first_broadcast(condition,values,order):
+                        query="WITH ranked AS (SELECT p.*,ROW_NUMBER() OVER(PARTITION BY source_id,channel_id ORDER BY start "+order+",id) ordinal FROM programmes p WHERE (source_id,channel_id) IN ("+pairs+") AND "+condition+") SELECT * FROM ranked WHERE ordinal=1"
+                        return {(r["source_id"],r["channel_id"]):dict(r) for r in db.execute(query,[*pair_params,*values])}
+                    instant=int(now().timestamp())
+                    current_airings=first_broadcast("start<=? AND stop>?",[instant,instant],"DESC")
+                    next_airings=first_broadcast("start>?",[instant],"ASC")
+                    for channel in channels:
+                        key=(channel["source_id"],channel["id"])
+                        now_next.append({**channel,"current":current_airings.get(key),"following":next_airings.get(key)})
+                visible=[item for c in now_next for item in (c["current"],c["following"]) if item]
+                pending_candidates=[]
+            else:
+                conditions = ["p.stop>?", "p.start<?"]
+                filters = [lower,upper]
+                if kind:
+                    conditions.append("p.kind=?");filters.append(kind)
+                for name,value in flags.items():
+                    if value:conditions.append("p."+name+"=1")
+                if q:
+                    conditions.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
+                    term="%"+q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"
+                    filters.extend([term,term])
+                condition=" AND "+" AND ".join(conditions)
+                group=" GROUP BY p.source_id,p.id "
+                total=db.execute("SELECT COUNT(*) FROM (SELECT p.id"+base+condition+group+")",[*params,*filters]).fetchone()[0]
+                if page>max(1,(total+PAGE_SIZE-1)//PAGE_SIZE):abort(404)
+                rows=db.execute("SELECT p.*,c.name channel_name,"+rank+" channel_order,json_group_array(DISTINCT json_object('platform',l.platform,'number',l.number,'subscription',l.subscription)) mappings"+base+condition+group+" ORDER BY channel_order,c.name,p.source_id,p.channel_id,p.start,p.id LIMIT ? OFFSET ?",[*params,*filters,PAGE_SIZE,(page-1)*PAGE_SIZE]).fetchall()
+                visible=[dict(row) for row in rows]
+                pending_candidates=[]
+                requested_flags=[name for name,value in flags.items() if value]
+                if requested_flags:
+                    # Queue relevant unknown broadcasts even when the access filter hides them.
+                    possible=["p.stop>?","p.start<?"]
+                    values=[lower,upper]
+                    if kind:possible.append("p.kind=?");values.append(kind)
+                    if q:
+                        possible.append("(p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')")
+                        values.extend([term,term])
+                    possible.extend("(p."+name+" IS NULL OR p."+name+"=1)" for name in requested_flags)
+                    possible.append("("+" OR ".join("p."+name+" IS NULL" for name in requested_flags)+")")
+                    pending_candidates=[dict(row) for row in db.execute("SELECT p.*"+base+" AND "+" AND ".join(possible)+group+" ORDER BY p.start,p.id LIMIT 50",[*params,*values])]
+                for row in visible:
+                    row["dom_id"]=hashlib.sha256((row["source_id"]+"|"+row["id"]).encode()).hexdigest()[:20]
+                    row["mappings"]=sorted(json.loads(row["mappings"]),key=lambda m:(list(PLATFORMS).index(m["platform"]),int(m["number"])))
+                    row["is_now"]=row["start"]<=now().timestamp()<row["stop"]
+                    groups.setdefault((row["source_id"],row["channel_id"]),[]).append(row)
+            if not app.config["PUBLIC"] and app.config["PERSONAL"] and not error and request.headers.get("Sec-Fetch-Site")!="cross-site":
+                instant=int(now().timestamp())
+                with db:
+                    for item in visible+pending_candidates:
+                        if item["stop"]>instant and item["source_id"].split("-",1)[0] in {"freeview","freesat","freely"} and (item["ad"] is None or not item.get("checked") or item["checked"]<instant-86400):
+                            db.execute("INSERT INTO metadata_interest VALUES (?,?,?) ON CONFLICT(source_id,programme_id) DO UPDATE SET requested=excluded.requested",(item["source_id"],item["id"],instant))
+                    db.execute("DELETE FROM metadata_interest WHERE requested<?",(instant-7*86400,))
         def page_url(number):
             values = args.to_dict(flat=False)
             values["page"] = [str(number)]
@@ -183,8 +240,15 @@ def create_app(test_config=None):
             for k,v in flags.items():
                 values[k] = ["1"] if v else []
             return "/?"+urlencode([(k,v) for k,items in values.items() for v in items])+"#results"
+        def view_url(value,keep_channel=True):
+            values=[("platform",p) for p in platforms]+[("region",region),("view",value)]
+            if channel_value and keep_channel:values.append(("channel",channel_value))
+            return "/?"+urlencode(values)+"#results"
+        def channel_guide_url(value):
+            return "/?"+urlencode([("platform",p) for p in platforms]+[("region",region),("view","guide"),("channel",value)])+"#results"
         return render_template("guide.html", platforms=PLATFORMS, selected=platforms, regions=REGIONS,
             region=region, period=period, kind=kind, q=q, flags=flags, start_date=start_date,end_date=end_date,
+            channel_guide_url=channel_guide_url,channel_notice=channel_notice,view=view,view_url=view_url,channel_options=channel_options,channel_value=channel_value,now_next=now_next,
             groups=groups,total=total,page=page,pages=(total+PAGE_SIZE-1)//PAGE_SIZE,previous=page_url(page-1),
             next_url=page_url(page+1),coverage=coverage,sources=source_items,
             synthetic=any(s["synthetic"] for s in source_items),error=error,requests=requests,personal=app.config["PERSONAL"] and not app.config["PUBLIC"]),400 if error else 200

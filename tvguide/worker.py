@@ -23,10 +23,13 @@ def run_once(db_path,cache_root):
             if platform=="sky":
                 result=refresh_sky(db_path,path,region)
             else:
-                result=refresh_personal(db_path,path,region,film_details=30,platform=platform)
-            partial=platform!="sky" and result["films_processed"]<result["film_airings"]
+                result=refresh_personal(db_path,path,region,detail_limit=30,platform=platform)
+            partial=platform!="sky" and result["access_known"]<result["upcoming"]
             due=int(time.time())+(300 if partial else 43200)
-            status="Access details are still being collected." if partial else "Ready"
+            status="Access details are still being collected for all programme types." if partial else "Ready"
+            if result.get("paused_until",0)>time.time():
+                due=result["paused_until"]
+                status="Access checks paused until the source backoff or daily request limit ends. Existing flags retained."
         except Exception as error:
             result={"status":"retained previous data","error_type":type(error).__name__}
             due=int(time.time())+3600

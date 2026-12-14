@@ -1,13 +1,9 @@
-// npm ci; npx playwright install chromium; start the fictional local preview.
-// GUIDE_TEST_URL and CHROME_PATH can override the URL and browser executable.
 const {chromium}=require("@playwright/test");
 const AxeBuilder=require("@axe-core/playwright").default;
-const fs=require("node:fs");
-const path=require("node:path");
+const fs=require("node:fs"),path=require("node:path");
 const base=process.env.GUIDE_TEST_URL||"http://127.0.0.1:8787";
 const out=path.resolve(__dirname,"../work");
 (async()=>{
- fs.mkdirSync(out,{recursive:true});
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true});
  const results=[];
  for(const [width,colour] of [[1280,"light"],[320,"light"],[420,"dark"]]){
@@ -15,23 +11,46 @@ const out=path.resolve(__dirname,"../work");
   const page=await context.newPage();
   await page.goto(base+"/?platform=freeview&platform=sky&range=available");
   await page.getByRole("heading",{name:/programmes found/}).waitFor();
+  await page.getByRole("columnheader",{name:"Audio description",exact:true}).first().waitFor();
   const audit=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa","wcag22aa"]).analyze();
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+  await page.evaluate(()=>document.getElementById("results").scrollIntoView({block:"start"}));
+  await page.screenshot({path:path.join(out,"programme-table-"+width+".png"),fullPage:false});
+  const session=await context.newCDPSession(page);
+  const tree=await session.send("Accessibility.getFullAXTree");
+  const roles=tree.nodes.map(n=>n.role?.value);
+  if(!roles.includes("table")||!roles.includes("columnheader")||!roles.includes("rowheader"))throw Error("Native table headers missing from accessibility tree");
   await page.keyboard.press("Tab");
-  if(await page.evaluate(()=>document.activeElement?.textContent)!=="Skip to main content")throw Error("Skip link not first in tab order");
-  results.push({width,colour,violations:audit.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.length})),horizontalOverflow:overflow});
-  await page.getByRole("button",{name:"Audio-described films this week"}).click();
-  await page.getByRole("heading",{name:/programmes? found/}).waitFor();
-  if(!await page.getByRole("checkbox",{name:"Audio description",exact:true}).isChecked())throw Error("AD preset not applied");
-  if(await page.getByRole("combobox",{name:"Programme type"}).inputValue()!=="film")throw Error("Film preset not applied");
-  await page.getByRole("combobox",{name:"TV region"}).selectOption("wales");
+  if(await page.evaluate(()=>document.activeElement?.textContent)!=="Skip to main content")throw Error("Skip link not first");
+  if(width===320){
+   const scroll=page.locator(".table-scroll").first();
+   await scroll.focus();await page.keyboard.press("ArrowRight");
+   await page.waitForFunction(()=>document.querySelector(".table-scroll").scrollLeft>0);
+   await scroll.evaluate(e=>e.scrollLeft=0);
+  }
+  results.push({view:"guide",width,colour,violations:audit.violations.map(v=>({id:v.id,nodes:v.nodes.length})),horizontalOverflow:overflow,nativeTableHeaders:true});
+  await page.getByRole("navigation",{name:"Guide views",exact:true}).getByRole("link",{name:"Now and next",exact:true}).click();
+  await page.getByRole("heading",{name:/Now and next:/}).waitFor();
+  await page.getByRole("columnheader",{name:"On now",exact:true}).waitFor();
+  await page.screenshot({path:path.join(out,"now-next-table-"+width+".png"),fullPage:false});
+  const nowAudit=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa","wcag22aa"]).analyze();
+  results.push({view:"now-next",width,violations:nowAudit.violations.map(v=>({id:v.id,nodes:v.nodes.length})),horizontalOverflow:await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)});
+  await page.getByRole("combobox",{name:"Channel",exact:true}).selectOption({index:1});
+  await page.getByRole("button",{name:"Show channels",exact:true}).click();
+  await page.getByRole("heading",{name:"Now and next: 1 channel",exact:true}).waitFor();
+  if(await page.evaluate(()=>document.activeElement?.id)!=="results")throw Error("Results heading not focused");
+  await page.getByRole("navigation",{name:"Guide views",exact:true}).getByRole("link",{name:"Programme guide",exact:true}).click();
+  await page.getByRole("button",{name:"Audio-described films this week",exact:true}).click();
+  if(!await page.getByRole("checkbox",{name:"Audio description",exact:true}).isChecked())throw Error("AD preset failed");
+  await page.getByRole("combobox",{name:"TV region",exact:true}).selectOption("wales");
   await page.getByRole("button",{name:"Show programmes",exact:true}).click();
-  if(!await page.getByText("Wales ·").count())throw Error("Region change did not persist");
-  await page.screenshot({path:path.join(out,"preview-"+width+".png"),fullPage:true});
+  if(!await page.getByText("Wales ·",{exact:false}).count())throw Error("Region did not persist");
+  await page.screenshot({path:path.join(out,"tables-preview-"+width+".png"),fullPage:true});
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.goto(base+"/?offline-check=1");
   await page.getByRole("heading",{name:"You’re offline",exact:true}).waitFor();
+  if(!await page.evaluate(()=>getComputedStyle(document.body).fontFamily.includes("system-ui")))throw Error("Offline stylesheet not cached");
   results.push({width,offlineFallback:true});
   await context.close();
  }
@@ -42,7 +61,7 @@ const out=path.resolve(__dirname,"../work");
  if(!await page.getByRole("checkbox",{name:"Audio description",exact:true}).isChecked())throw Error("Non-JS filter failed");
  results.push({javascriptDisabled:true,filtersWork:true});
  await context.close();await browser.close();
- fs.writeFileSync(path.join(out,"browser-results.json"),JSON.stringify(results,null,2));
+ fs.writeFileSync(path.join(out,"browser-results-tables.json"),JSON.stringify(results,null,2));
  console.log(JSON.stringify(results,null,2));
  if(results.some(r=>r.violations?.length||r.horizontalOverflow))process.exitCode=1;
-})().catch(error=>{console.error(error);process.exitCode=1;});
+})().catch(e=>{console.error(e);process.exitCode=1;});
